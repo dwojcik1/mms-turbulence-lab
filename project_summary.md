@@ -5,7 +5,7 @@
 MMS Turbulence Lab is a web application for studying plasma turbulence with data from NASA's Magnetospheric Multiscale (MMS) mission. It reads level 2 data (FSM: level 3) directly from the MMS Science Data Center (SDC) at LASP and turns an interval of interest into the standard set of turbulence diagnostics: event overview, upstream solar wind and region, plasma parameters, power and wavelet spectra, probability density functions, structure functions, scale-dependent kurtosis, the energy cascade rate and the partial variance of increments (PVI). Everything runs in the browser, with no local installation or data download needed.
 
 - Live app: https://mms-turbulence-lab.streamlit.app
-- Source: https://github.com/dwojcik1/mms-data-slicer
+- Source: https://github.com/dwojcik1/mms-turbulence-lab
 - Author: Dariusz A. Wójcik, https://dwojcik1.github.io
 
 ## Workflow
