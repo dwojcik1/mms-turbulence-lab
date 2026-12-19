@@ -454,6 +454,23 @@ def _request_summary(req: dict) -> tuple:
     return products, sc, when
 
 
+@st.cache_resource(show_spinner=False)
+def _last_updated() -> str:
+    """Date of the deployed build: the last commit, else the newest source file."""
+    import os
+    import subprocess
+    from datetime import datetime
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        out = subprocess.run(['git', 'log', '-1', '--format=%cI'], cwd=here, capture_output=True,
+                             text=True, timeout=5).stdout.strip()
+        when = datetime.fromisoformat(out)
+    except Exception:
+        when = datetime.fromtimestamp(max(os.path.getmtime(os.path.join(here, f))
+                                          for f in os.listdir(here) if f.endswith('.py')))
+    return when.strftime('%B %d, %Y')
+
+
 def render_data_loader():
     """Main page: what the app does, then the data form."""
     st.markdown("## MMS Turbulence Lab")
@@ -481,12 +498,13 @@ def render_data_loader():
         render_upload_form()
 
     st.markdown(
-        """
+        f"""
         <div class="ack">
             This work relies on the efforts of the whole MMS team, including instrument development,
             science operations and the Science Data Center at the University of Colorado.
             <a href="https://doi.org/10.1007/s11214-015-0164-9" target="_blank">Burch et al. 2016, Space Sci. Rev.</a>
-            <p class="author">Built by <a href="https://dwojcik1.github.io" target="_blank">Dariusz A. Wójcik</a></p>
+            <p class="author">Built by <a href="https://dwojcik1.github.io" target="_blank">Dariusz A. Wójcik</a>,
+            Last updated: {_last_updated()}.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -2872,8 +2890,13 @@ def render_cascade_analysis(datasets: dict, info: dict, subsample_pts: int):
     sel = (tau >= 10 ** rng[0]) & (tau <= 10 ** rng[1]) & np.isfinite(res['eps'])
 
     fig = go.Figure()
-    if ok_rng:
-        fig.add_vrect(x0=tau_i, x1=tau_c, fillcolor="rgba(53,102,214,0.07)", line_width=0, layer='below')
+    # The band is the range the mean is taken over (the slider); dotted lines mark the inertial range
+    fig.add_vrect(x0=10 ** rng[0], x1=10 ** rng[1], fillcolor="rgba(53,102,214,0.09)", line_width=0, layer='below')
+    if sel.any():
+        m_sel = float(np.mean(res['eps'][sel]))
+        if m_sel > 0:
+            fig.add_trace(go.Scatter(x=[10 ** rng[0], 10 ** rng[1]], y=[m_sel, m_sel], mode='lines',
+                                     name="⟨ε⟩ over the band", line=dict(color='#3566d6', width=2, dash='dash')))
     for name, k, color, width in (("ε<sup>+</sup>", 'eps_p', '#d62728', 1.2), ("ε<sup>−</sup>", 'eps_m', '#1f77b4', 1.2),
                                   ("ε", 'eps', 'black', 2.0)):
         y = res[k]
@@ -2928,8 +2951,10 @@ def render_cascade_analysis(datasets: dict, info: dict, subsample_pts: int):
         st.markdown(_table_html(rows), unsafe_allow_html=True)
     right.caption(
         "Filled markers: ε > 0, a direct cascade towards small scales. Open markers: ε < 0. Error bars on ε are "
-        "standard errors counting one independent sample per lag length. The shaded band is the inertial range, "
-        "from the Taylor-shifted ion scale (the larger of ρ_i and d_i) to the correlation time of B. The law assumes "
+        "standard errors counting one independent sample per lag length. The shaded band is the range set by the "
+        "slider, and the dashed line the mean ε over it. The dotted lines bound the inertial range, from the "
+        "Taylor-shifted ion scale (the larger of ρ_i and d_i) to the correlation time of B, where the slider starts. "
+        "The law assumes "
         "homogeneous, isotropic, incompressible turbulence and Taylor's hypothesis; in the magnetosheath, "
         "compressible corrections can change ε by a factor of a few (Andrés et al. 2019; Hadid et al. 2018). "
         "Typical values: 10²–10⁴ J kg⁻¹ s⁻¹ in the solar wind at 1 au, 10⁵–10⁸ in the magnetosheath "
