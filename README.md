@@ -41,7 +41,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 
 **Upload** a CDF file: its scalar and vector variables can be studied on every page that does not need other MMS products.
 
-**Export** data to CSV or text, or the original CDF files. **Figures** export as PDF or SVG at single (88 mm) or double (180 mm) column width with a fixed font size, each with a methods paragraph listing the parameters used. **Shareable links:** the address holds the spacecraft, products, interval and page, so a copied link or a reload reopens the same view. **Orbit plots** of the four spacecraft in GSE, GSM, SM or GEO.
+**Export** data to CSV or text, or the original CDF files. **Figures** export as PDF or SVG at single (88 mm) or double (180 mm) column width with a fixed font size, each with a methods paragraph listing the parameters used. **Shareable links:** the address holds the spacecraft, products, interval and page, so a copied link or a reload reopens the same view. A link longer than 3 days fills in the form and waits for you to load it. **Orbit plots** of the four spacecraft in GSE, GSM, SM or GEO.
 
 ## Run locally
 
