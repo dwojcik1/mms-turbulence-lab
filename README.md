@@ -11,7 +11,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 - **Loads MMS level 2 data** (FSM: level 3) straight from the MMS Science Data Center at LASP, with NASA CDAWeb as a second source for survey data. The newest public data date is read from the SDC, so the date range is always current.
 - **Instruments:** FGM, SCM, FSM, EDP, EDI, FPI, HPCA, FEEPS, EIS and MEC, on one or all four spacecraft. Data rates, datatypes and variables follow the PySPEDAS MMS load routines, restricted to what the SDC publishes (see `catalog.py`).
 - **Several products at once:** build a load list (for example FGM, FPI ions and FEEPS) for one interval.
-- **Data availability:** a day timeline of the chosen instrument's files at every data rate, the burst intervals with the scientist-in-the-loop comments, and the survey modes. Pick a burst interval to load it.
+- **Data availability:** a day timeline of the chosen instrument's files at every data rate, the burst intervals with the scientist-in-the-loop comments, and the survey modes. Pick a burst interval to fill it in.
 - **Download estimate:** the size of the files a request needs, how much is already cached and the expected time as a range, from the measured download rate, with a warning before long first loads (FEEPS survey files are 90 to 250 MB per day).
 - **Stepping and history:** load the window just before or after the current one, or go back to a recent request, from the sidebar.
 
@@ -21,7 +21,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 - **Time series** drawn with a min/max envelope so short spikes survive display subsampling; lines break at data gaps. Several datasets are stacked on one time axis, and four-spacecraft data are overlaid per component in the usual MMS colours.
 - **Formation:** separations, quality factor, elongation and planarity of the tetrahedron from MEC positions.
 - **Solar wind and region:** upstream solar wind and SYM-H from 1-min OMNI, the spacecraft position against the Shue et al. (1998) magnetopause and the Fairfield (1971) bow shock scaled to the OMNI shock nose, and a label for the interval (solar wind, magnetosheath or magnetosphere, and whether it is near a boundary). The measured field is compared with IGRF plus the Tsyganenko T96 model.
-- **Interval summary:** coverage and gaps of every dataset; mean field, fluctuation amplitude δ/|⟨V⟩|, variance anisotropy, correlation time, number of correlation times and stationarity for vector fields; statistics of every variable.
+- **Interval summary:** coverage and gaps of every dataset; mean field, fluctuation amplitude δ/|⟨x⟩|, variance anisotropy, correlation time, number of correlation times and stationarity for vector fields; statistics of every variable.
 
 **Plasma**
 
@@ -29,7 +29,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 
 **Spectra**
 
-- **Power spectral density** (Welch) of any variable or of the trace of a vector, split into non-overlapping power-law ranges found automatically (piecewise fit, number of ranges by the Bayesian information criterion), set by hand, or found from a target index. Ranges are named (energy-containing, inertial, ion transition, sub-ion, sub-electron) from where they sit against the correlation frequency and the Taylor-shifted ion and electron scales, which can be marked on the spectrum; the slope only confirms the name. Below the spectrum: variance anisotropy, magnetic compressibility and θ_BV, the angle between the mean field and the flow that sets which spectrum (k⊥ or k∥) the spacecraft samples, with an optional anisotropy spectrum P⊥/P∥.
+- **Power spectral density** (Welch) of any variable or of the trace of a vector, split into non-overlapping power-law ranges found automatically (piecewise fit weighted by the points in each frequency bin, number of ranges by the Bayesian information criterion), set by hand, or found from a target index (the widest range whose fitted slope matches it). Ranges are named (energy-containing, inertial, ion transition, sub-ion, sub-electron) from where they sit against the correlation frequency and the Taylor-shifted ion and electron scales, which can be marked on the spectrum; the slope only confirms the name. Below the spectrum: variance anisotropy, magnetic compressibility and θ_BV, the angle between the mean field and the flow that sets which spectrum (k⊥ or k∥) the spacecraft samples, with an optional anisotropy spectrum P⊥/P∥.
 - **Wavelet spectrogram** (Morlet) of B, E or V, scaled to PSD units, with the cone of influence and the ion gyro, lower hybrid and electron gyro frequencies.
 
 **Statistics**
@@ -38,6 +38,8 @@ Live app: https://mms-turbulence-lab.streamlit.app
 - **Structure functions** S_p(τ) up to order 6, **scale-dependent kurtosis** and scaling exponents ζ_p, with extended self-similarity and the K41 and She–Lévêque predictions.
 - **Energy cascade rate** from the Politano–Pouquet third-order law, using the FPI ion moments and FGM field: ε, ε⁺ and ε⁻ against lag with the inertial range marked, averaged over a chosen range.
 - **Partial variance of increments (PVI)** at any lag, averaged over the interval or a moving window, with the strongest events listed.
+
+**Upload** a CDF file: its scalar and vector variables can be studied on every page that does not need other MMS products.
 
 **Export** data to CSV or text, or the original CDF files. **Figures** export as PDF or SVG at single (88 mm) or double (180 mm) column width with a fixed font size, each with a methods paragraph listing the parameters used. **Shareable links:** the address holds the spacecraft, products, interval and page, so a copied link or a reload reopens the same view. **Orbit plots** of the four spacecraft in GSE, GSM, SM or GEO.
 
@@ -54,6 +56,8 @@ Python 3.14 needs numpy 2.3 or newer (pinned in `requirements.txt`).
 
 ## Notes on the data
 
+- Products that could not be loaded, or hold no valid values, are listed in the sidebar with the reason.
+- With data gaps, the spectra of the blocks between them are averaged with the number of Welch windows as weights.
 - Burst data exist only for selected intervals. The form lists the burst segments that cover the chosen window before you load.
 - Increments, PVI and wavelets are computed on a uniform time grid, so an increment never spans a data gap.
 - Taylor-shifted frequencies assume the flow is much faster than the Alfvén speed; the app warns when V/V_A < 2.
