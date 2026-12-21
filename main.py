@@ -406,11 +406,16 @@ def _spec_ok(spec: dict) -> bool:
             and spec['coord'] in (coords_for(inst, spec['quantity']) or ['']))
 
 
+LINK_MAX_DAYS = 3   # a longer interval waits for a press of the Load button
+
+
 def _open_link():
-    """Load the request in the address once per session, when nothing is loaded yet."""
+    """Load the request in the address once per session, when nothing is loaded yet. A long
+    interval only fills in the form: loading years of data would exhaust the server."""
     if st.session_state.get('data_loaded') or st.session_state.get('link_tried'):
         return
     st.session_state['link_tried'] = True
+    from datetime import datetime, timedelta
     try:
         req = _request_from_link()
     except ValueError as e:
@@ -418,6 +423,13 @@ def _open_link():
         return
     if not req:
         return
+    start, end = (datetime.strptime(t, '%Y-%m-%d %H:%M:%S') for t in req['trange'])
+    if end - start > timedelta(days=LINK_MAX_DAYS):
+        _fill_form(req)
+        st.session_state['link_error'] = (f"The linked interval is {(end - start).days} days long, so it was not loaded "
+                                          "by itself. The form is filled in: check the interval and the download "
+                                          "size, then load it.")
+        _go('load')
     with st.spinner("Loading the linked interval"):
         _restore_request(req)
     if st.session_state.get('request') != req:
@@ -708,8 +720,8 @@ def _set_form_time(trange):
     st.session_state["end_date"], st.session_state["end_time"] = b.date(), b.time()
 
 
-def _restore_request(req: dict):
-    """Put a past request back into the form and load it."""
+def _fill_form(req: dict):
+    """Put a request into the data form."""
     specs = req['specs']
     st.session_state["extra_products"] = [dict(s) for s in specs[:-1]]
     last = specs[-1]
@@ -722,7 +734,12 @@ def _restore_request(req: dict):
                      (f"c_{inst}_{last['quantity']}", 'coord')):
         st.session_state[k] = last[field]
     _set_form_time(req['trange'])
-    errors = _run_load(specs, req['probe'], req['trange'])
+
+
+def _restore_request(req: dict):
+    """Put a past request back into the form and load it."""
+    _fill_form(req)
+    errors = _run_load(req['specs'], req['probe'], req['trange'])
     if st.session_state.get('request') != req:
         st.session_state['sidebar_error'] = "; ".join(errors)
 
