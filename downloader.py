@@ -257,6 +257,15 @@ def _find_epoch_var(cdf, zvars: List[str], data_var: str) -> Optional[str]:
     return next((z for z in zvars if 'epoch' in z.lower()), None)
 
 
+def _read_records(cdf, var: str, first: int, last: int) -> np.ndarray:
+    """Records first..last of a variable, time always the first axis: cdflib drops that axis
+    when there is a single record, so one vector sample would look like three scalar ones."""
+    data = np.asarray(cdf.varget(var, startrec=first, endrec=last))
+    if first == last and data.ndim <= len(cdf.varinq(var).Dim_Sizes):
+        data = data[None]
+    return data
+
+
 def _extract_cdf(
     path,
     var_names: List[str],
@@ -290,10 +299,11 @@ def _extract_cdf(
         # Read only the records inside the window: burst files hold far more
         # samples than a short interval needs.
         first, last = int(idx[0]), int(idx[-1])
-        data = cdf.varget(var, startrec=first, endrec=last)
-        if data is None:
-            return None, None
-        data = np.asarray(data)
+        if len(epoch) == 1 and not len(cdf.varinq(var).Dim_Sizes):
+            # CDAWeb writes a single vector sample as one scalar record per component
+            data = np.asarray(cdf.varget(var)).reshape(1, -1)
+        else:
+            data = _read_records(cdf, var, first, last)
         if data.ndim == 0:
             data = data.reshape(1)
         times, mask = times[first:last + 1], mask[first:last + 1]
@@ -613,7 +623,6 @@ def load_fgm_cdasws(
             
     # --- LMN Transformation Logic ---
     if coord.lower() == 'lmn':
-        st.info("Compute MVA: Downloading GSM data & Applying LMN Transformation...")
         try:
             # 1. Get GSM data (Base for MVA)
             # Check if GSM is in cache first to save download
@@ -650,7 +659,7 @@ def load_fgm_cdasws(
             # Calculate Covariance Matrix of the magnetic field
             # M_uv = <Bu Bv> - <Bu><Bv>
             # Equiv to covariance of columns
-            cov_matrix = np.cov(vec_data, rowvar=False)
+            cov_matrix = np.cov(vec_data[np.all(np.isfinite(vec_data), axis=1)], rowvar=False)
 
             # Eigen decomposition
             # eigh is for Hermitian/symmetric matrices (covariance is symmetric)
@@ -706,9 +715,7 @@ def load_fgm_cdasws(
             return df_lmn
 
         except Exception as e:
-            # Detailed error logging
-            st.error(f"Manual MVA Calculation Failed: {str(e)}")
-            raise e
+            raise ValueError(f"minimum variance analysis for LMN failed: {e}") from e
 
     # Standard Download (GSE, GSM, DMPA, BCS)
 
@@ -769,6 +776,84 @@ def _download_fgm_core(
     df = df.replace(-1e31, np.nan)
     df.attrs['source'] = source
     return df
+
+
+def _cdf_times(cdf, var: str) -> np.ndarray:
+    epoch = np.asarray(cdf.varget(var))
+    if epoch.dtype == np.float64:       # CDF_EPOCH: milliseconds since year 0
+        ms = np.where((epoch > 6.2e13) & (epoch < 7.0e13), epoch - 62167219200000.0, np.nan)
+        out = np.full(len(ms), np.datetime64('NaT'), dtype='datetime64[ns]')
+        ok = np.isfinite(ms)
+        out[ok] = (np.round(ms[ok] * 1e3).astype('int64') * 1000).view('datetime64[ns]')
+        return out
+    return _epoch_to_datetime64(epoch)
+
+
+def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
+    """Time series of an uploaded CDF file as {variable: DataFrame}: every variable with one
+    value, or 3 or 4 values, per time, each on its own time axis (DEPEND_0, else the epoch
+    variable). Three components, with or without the magnitude after them, make a vector."""
+    import cdflib
+    with tempfile.NamedTemporaryFile(suffix='.cdf', delete=False) as tmp:
+        tmp.write(raw)
+        path = tmp.name
+    try:
+        cdf = cdflib.CDF(path)
+        info = cdf.cdf_info()
+        names = list(info.zVariables) + list(info.rVariables)
+        times, out = {}, {}
+        for v in names:
+            tvar = _find_epoch_var(cdf, names, v)
+            if tvar is None or tvar == v:
+                continue
+            try:
+                if tvar not in times:
+                    times[tvar] = _cdf_times(cdf, tvar)
+                arr = np.asarray(cdf.varget(v))
+                atts = cdf.varattsget(v)
+            except Exception:
+                continue
+            t = times[tvar]
+            if arr.dtype.kind not in 'fiu' or arr.ndim not in (1, 2) or len(arr) != len(t) or len(t) < 3 \
+                    or 'epoch' in v.lower():
+                continue
+            arr = arr.astype(np.float64)
+            fill = atts.get('FILLVAL')
+            if fill is not None:
+                arr[np.isclose(arr, float(np.asarray(fill).ravel()[0]))] = np.nan
+            arr[np.abs(arr) >= 1e30] = np.nan
+            if arr.ndim == 2 and arr.shape[1] == 1:
+                arr = arr[:, 0]
+            kind = 'scalar'
+            if arr.ndim == 1:
+                cols = [v]
+                arr = arr[:, None]
+            elif arr.shape[1] in (3, 4):
+                mag = np.sqrt((arr[:, :3] ** 2).sum(axis=1))
+                if arr.shape[1] == 3:
+                    arr = np.column_stack([arr, mag])
+                if np.nanmedian(np.abs(arr[:, 3] - mag)) <= 0.02 * np.nanmedian(mag):
+                    kind, cols = 'vector', ['X', 'Y', 'Z', 'Magnitude']
+                else:                   # four numbers that are not a vector, such as a quaternion
+                    cols = ['1', '2', '3', '4']
+            else:
+                continue
+            df = pd.DataFrame(arr, columns=cols, index=pd.DatetimeIndex(t, name='time'))
+            df = df[df.index.notna()].sort_index()
+            df = df[~df.index.duplicated()]
+            if len(df) < 3 or not np.isfinite(df.to_numpy()).any():
+                continue
+            df.attrs.update(kind=kind, label=v, unit=str(atts.get('UNITS', '') or '').strip(), instrument='CDF',
+                            rate='', probe='', level='', coord='')
+            out[v] = df
+        if not out:
+            raise ValueError("no time series with one value or a 3-component vector per time")
+        return out
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def check_cdasws_available() -> bool:
@@ -847,7 +932,7 @@ def _extract_spectrogram(path, spec: dict, start_time: datetime, end_time: datet
         # in the window are dead and are skipped.
         stack = []
         for name in names:
-            v = np.asarray(cdf.varget(name, startrec=first, endrec=last), dtype=np.float64)
+            v = _read_records(cdf, name, first, last).astype(np.float64)
             v[(v <= -1e30) | (v >= 1e30)] = np.nan
             if v.ndim > 2:  # e.g. HPCA flux [time, anode, energy]: average the anodes
                 with warnings.catch_warnings():
@@ -915,7 +1000,9 @@ def load_product(product, trange: List[str]) -> pd.DataFrame:
     cache_key = _generate_cache_key(cache_params)
     if _is_cache_valid(cache_key):
         try:
-            return _load_from_cache(cache_key)
+            df = _load_from_cache(cache_key)
+            if product.kind == 'spectrogram' or set(product.columns) <= set(df.columns):
+                return df
         except Exception:
             pass
 
@@ -974,9 +1061,10 @@ def load_product(product, trange: List[str]) -> pd.DataFrame:
     return df
 
 
-def load_products(products, trange: List[str]) -> Dict[str, pd.DataFrame]:
-    """Load several products; keep the ones that load, fail only if none do."""
-    out, errors = {}, []
+def load_products(products, trange: List[str], errors: Optional[list] = None) -> Dict[str, pd.DataFrame]:
+    """Load several products; keep the ones that load, fail only if none do. The reasons of
+    those that did not load are added to errors."""
+    out, errors = {}, [] if errors is None else errors
     for product in products:
         try:
             out[product.key] = load_product(product, trange)

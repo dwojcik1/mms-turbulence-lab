@@ -33,7 +33,7 @@ The sidebar is the command centre: it shows the loaded data, steps to the window
 
 - **Source.** SDC file API (LASP), with NASA CDAWeb as a second source for survey data. The newest public data date is read from the SDC, so the selectable range is always current.
 - **Instruments.** FGM, SCM, FSM, EDP, EDI, FPI, HPCA, FEEPS, EIS and MEC. Data rates, datatypes and variables follow the PySPEDAS MMS load routines, restricted to what the SDC publishes (`catalog.py`).
-- **Availability.** For the chosen day the app draws the files of every data rate, the burst intervals with the scientist-in-the-loop comments and the survey modes, and lets the user pick a burst interval directly.
+- **Availability.** For the chosen day the app draws the files of every data rate, the burst intervals with the scientist-in-the-loop comments and the survey modes, and lets the user pick a burst interval directly. Products that fail to load are listed in the sidebar with the reason.
 - **Download estimate.** Before loading, the app lists the files needed, their size and how much is already cached, and gives the expected time as a range. The model uses the measured download rate (updated after every download), a per-file overhead and the CDF parsing time; it was calibrated against downloads of 4 to 256 MB.
 - **Caching.** Downloaded CDF files are kept in a local file cache, and parsed datasets in a disk cache (`.cache/mms_data`, 30 days, 5 GB by default). Results of expensive computations are cached in memory per session.
 - **Coordinates.** GSE and GSM as published, and LMN from minimum variance analysis of the loaded interval.
@@ -42,8 +42,8 @@ The sidebar is the command centre: it shows the loaded data, steps to the window
 
 ### Spectra
 
-- **PSD:** Welch (1967) method with a Hann window and half-overlapping segments. The trace of a vector is the sum of the component spectra.
-- **Spectral ranges:** the spectrum is averaged in 20 log-spaced bins per decade, so every decade weighs the same. It is then split into non-overlapping power-law ranges by dynamic programming; the number of ranges is chosen by the Bayesian information criterion. Ranges can also be set by hand or found from a target index.
+- **PSD:** Welch (1967) method with a Hann window and half-overlapping segments. Data gaps split the series into blocks, whose spectra are averaged with their number of windows as weights; the page states the number of segments averaged. The trace of a vector is the sum of the component spectra.
+- **Spectral ranges:** the spectrum is averaged in 20 log-spaced bins per decade, so every decade weighs the same in the fits. It is split into non-overlapping power-law ranges by dynamic programming, with each bin weighted by its number of spectral points (up to 30); the number of ranges is chosen by the Bayesian information criterion. Ranges can also be set by hand, or found from a target index: the widest range of at least 0.3 decades whose fitted slope is within 0.1 of the target, with every 0.3-decade stretch in it within 0.5.
 - **Range names** come from where a range sits against the characteristic frequencies, not from its slope:
 
   | Range | Frequencies | Typical magnetic index | References |
