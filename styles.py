@@ -32,15 +32,13 @@ ACCENT_INK = "#8aaef5"
 ACCENT_WASH = "rgba(53, 102, 214, 0.16)"
 FOCUS_RING = "0 0 0 2px rgba(138, 174, 245, 0.45)"
 
-NEGATIVE = "#e5484d"
-
 EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 MONO = "'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace"
 
 
 @st.cache_resource
 def _get_cached_css() -> str:
-    """Return cached CSS string to avoid re-parsing on every rerun."""
+    """The stylesheet, built once."""
     return f"""
     <style>
     /* ======================================================================
@@ -51,12 +49,9 @@ def _get_cached_css() -> str:
     .stApp {{
         background: {BG_PAGE} !important;
     }}
-
     .stApp > div,
     .stApp [data-testid="stAppViewContainer"],
-    .stApp [data-testid="stAppViewContainer"] > div,
-    .main .block-container,
-    [data-testid="stAppViewBlockContainer"] {{
+    .stApp [data-testid="stAppViewContainer"] > div {{
         background: transparent !important;
     }}
 
@@ -75,23 +70,19 @@ def _get_cached_css() -> str:
     .stApp span,
     .stApp label,
     .stApp li,
-    .stMarkdown,
-    .stText {{
+    .stMarkdown {{
         color: {TEXT_PRIMARY};
     }}
 
     /* Page-level headings: hierarchy from size and color, not weight */
-    .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5 {{
+    .stApp h2, .stApp h3, .stApp h4 {{
         color: {TEXT_PRIMARY} !important;
         font-weight: 500 !important;
         letter-spacing: 0 !important;
     }}
-    .stApp h1 {{ font-size: 2rem !important; line-height: 1.15 !important; }}
     .stApp h2 {{ font-size: 1.75rem !important; line-height: 1.15 !important; }}
     .stApp h3 {{ font-size: 1.25rem !important; line-height: 1.3 !important; }}
     .stApp h4 {{ font-size: 1.0625rem !important; }}
-    .stApp h5 {{ font-size: 0.9375rem !important; color: {TEXT_SECONDARY} !important; }}
-
     /* Figures and units read as instrument readouts */
     .stApp code,
     .mono {{
@@ -105,7 +96,7 @@ def _get_cached_css() -> str:
         padding: 0 4px !important;
     }}
 
-    em {{ font-style: normal; }}
+    .stApp pre code, .stApp pre code span {{ background: transparent !important; padding: 0 !important; }}
 
     /* ======================================================================
        SIDEBAR
@@ -127,26 +118,12 @@ def _get_cached_css() -> str:
         color: {TEXT_SECONDARY} !important;
     }}
 
-    /* Sidebar section labels: small, close to their own items */
-    section[data-testid="stSidebar"] h3 {{
-        font-size: 0.8125rem !important;
-        line-height: 1.25 !important;
-        font-weight: 500 !important;
-        color: {TEXT_MUTED} !important;
-        margin: 24px 0 8px 0 !important;
-        padding: 0 !important;
-    }}
-    section[data-testid="stSidebar"] h3 span {{
-        color: {TEXT_MUTED} !important;
-    }}
-
     /* ======================================================================
        BUTTONS
        ====================================================================== */
     .stButton > button,
     [data-testid="stBaseButton-secondary"],
-    [data-testid="stDownloadButton"] > button,
-    [data-testid="stFormSubmitButton"] > button {{
+    [data-testid="stDownloadButton"] > button {{
         background: {BG_RAISED} !important;
         border: 1px solid {HAIRLINE_STRONG} !important;
         border-radius: 8px !important;
@@ -163,16 +140,14 @@ def _get_cached_css() -> str:
         color: inherit !important;
     }}
     .stButton > button:hover,
-    [data-testid="stDownloadButton"] > button:hover,
-    [data-testid="stFormSubmitButton"] > button:hover {{
+    [data-testid="stDownloadButton"] > button:hover {{
         background: #2a2a2d !important;
         border-color: rgba(237, 237, 237, 0.2) !important;
         color: {TEXT_PRIMARY} !important;
     }}
 
     .stButton > button[kind="primary"],
-    [data-testid="stBaseButton-primary"],
-    [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"] {{
+    [data-testid="stBaseButton-primary"] {{
         background: {ACCENT} !important;
         border: 1px solid {ACCENT} !important;
         color: #ffffff !important;
@@ -198,123 +173,25 @@ def _get_cached_css() -> str:
     /* ======================================================================
        INPUTS
        ====================================================================== */
-    [data-baseweb="select"] > div,
-    [data-baseweb="input"],
-    [data-baseweb="base-input"],
-    .stTextInput input,
-    .stNumberInput input,
-    .stDateInput input {{
-        background: {BG_RAISED} !important;
-        border-color: {HAIRLINE} !important;
-        border-radius: 8px !important;
-        color: {TEXT_PRIMARY} !important;
-        font-variant-numeric: tabular-nums;
-    }}
-    [data-baseweb="select"] > div {{
-        border: 1px solid {HAIRLINE} !important;
-        min-height: 40px !important;
-        transition: border-color 150ms {EASE} !important;
-    }}
-    [data-baseweb="select"] > div:hover,
-    [data-baseweb="input"]:hover {{
-        border-color: {HAIRLINE_STRONG} !important;
-    }}
-    [data-baseweb="select"] > div:focus-within,
-    [data-baseweb="input"]:focus-within {{
-        border-color: {ACCENT_INK} !important;
-        box-shadow: {FOCUS_RING} !important;
-    }}
-
-    .stNumberInput button {{
-        background: {BG_RAISED} !important;
-        border: none !important;
-        color: {TEXT_SECONDARY} !important;
-    }}
-    .stNumberInput button:hover {{
-        background: #2a2a2d !important;
-        color: {TEXT_PRIMARY} !important;
-    }}
+    .stTextInput input, .stNumberInput input, .stDateInput input {{ font-variant-numeric: tabular-nums; }}
 
     /* Dropdown menus */
-    [data-baseweb="popover"] > div,
-    [data-baseweb="menu"] {{
-        background: {BG_CARD} !important;
-        border: 1px solid {HAIRLINE} !important;
-        border-radius: 12px !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-    }}
-    [data-baseweb="menu"] li,
     [role="option"] {{
         border-radius: 8px !important;
         transition: background-color 120ms {EASE} !important;
     }}
-    [data-baseweb="menu"] li:hover,
     [role="option"]:hover,
     [role="option"][aria-selected="true"] {{
         background: {BG_RAISED} !important;
     }}
 
-    /* Multiselect tags */
-    [data-baseweb="tag"] {{
-        background: {BG_RAISED} !important;
-        border: 1px solid {HAIRLINE_STRONG} !important;
-        border-radius: 6px !important;
-    }}
-    [data-baseweb="tag"] span {{
-        color: {TEXT_PRIMARY} !important;
-    }}
-
     /* ======================================================================
-       RADIO AS SEGMENTED CONTROL
+       SLIDER
        ====================================================================== */
-    .stRadio [role="radiogroup"] {{
-        gap: 4px !important;
-    }}
-    .stRadio [role="radiogroup"] label {{
-        background: transparent !important;
-        border: 1px solid {HAIRLINE} !important;
-        border-radius: 8px !important;
-        padding: 4px 12px !important;
-        min-height: 32px;
-        cursor: pointer !important;
-        transition: background-color 150ms {EASE}, border-color 150ms {EASE} !important;
-    }}
-    .stRadio [role="radiogroup"] label:hover {{
-        background: {BG_RAISED} !important;
-    }}
-    .stRadio [role="radiogroup"] label:has(input:checked) {{
-        background: {ACCENT_WASH} !important;
-        border-color: rgba(138, 174, 245, 0.4) !important;
-    }}
-    .stRadio [role="radiogroup"] label:has(input:checked) p {{
-        color: {TEXT_PRIMARY} !important;
-    }}
-
-    /* ======================================================================
-       SLIDER, PROGRESS, SPINNER
-       ====================================================================== */
-    .stSlider [role="slider"] {{
-        background: {ACCENT} !important;
-        border-color: {ACCENT} !important;
-        box-shadow: none !important;
-    }}
-    .stSlider [role="slider"]:focus-visible {{
-        box-shadow: {FOCUS_RING} !important;
-    }}
-    [data-testid="stSliderThumbValue"],
-    [data-testid="stSliderTickBarMin"],
-    [data-testid="stSliderTickBarMax"] {{
+    [data-testid="stSliderThumbValue"] {{
         font-family: {MONO} !important;
         font-variant-numeric: tabular-nums;
         color: {TEXT_MUTED} !important;
-    }}
-
-    .stProgress > div > div > div > div {{
-        background: {ACCENT} !important;
-    }}
-
-    .stSpinner > div {{
-        border-top-color: {ACCENT_INK} !important;
     }}
 
     /* ======================================================================
@@ -331,7 +208,7 @@ def _get_cached_css() -> str:
     }}
 
     /* ======================================================================
-       SURFACES: EXPANDER, FORM, ALERT, METRIC, DIALOG
+       SURFACES: EXPANDER, ALERT
        ====================================================================== */
     [data-testid="stExpander"] details {{
         background: {BG_CARD} !important;
@@ -346,13 +223,6 @@ def _get_cached_css() -> str:
         background: {BG_RAISED} !important;
     }}
 
-    [data-testid="stForm"] {{
-        background: {BG_CARD} !important;
-        border: 1px solid {HAIRLINE} !important;
-        border-radius: 12px !important;
-        padding: 20px !important;
-    }}
-
     [data-testid="stAlert"] > div {{
         background: {BG_CARD} !important;
         border: 1px solid {HAIRLINE} !important;
@@ -360,70 +230,18 @@ def _get_cached_css() -> str:
         color: {TEXT_PRIMARY} !important;
     }}
 
-    [data-testid="stMetric"] {{
-        background: {BG_CARD} !important;
-        border: 1px solid {HAIRLINE} !important;
-        border-radius: 12px !important;
-        padding: 16px 20px !important;
-    }}
-    [data-testid="stMetric"] label,
-    [data-testid="stMetricLabel"] p {{
-        color: {TEXT_SECONDARY} !important;
-        font-size: 0.8125rem !important;
-    }}
-    [data-testid="stMetricValue"],
-    [data-testid="stMetricValue"] div {{
-        color: {TEXT_PRIMARY} !important;
-        font-family: {MONO} !important;
-        font-weight: 500 !important;
-        font-variant-numeric: tabular-nums;
-    }}
-
-    div[role="dialog"] {{
-        background: {BG_PAGE} !important;
-        border: 1px solid {HAIRLINE} !important;
-        border-radius: 16px !important;
-    }}
-
-    /* ======================================================================
-       TABS
-       ====================================================================== */
-    .stTabs [data-baseweb="tab-list"] {{
-        gap: 4px !important;
-        border-bottom: 1px solid {HAIRLINE} !important;
-    }}
-    .stTabs [data-baseweb="tab"] {{
-        border-radius: 8px 8px 0 0 !important;
-        padding: 8px 16px !important;
-        color: {TEXT_SECONDARY} !important;
-        transition: color 150ms {EASE} !important;
-    }}
-    .stTabs [data-baseweb="tab"]:hover,
-    .stTabs [aria-selected="true"],
-    .stTabs [aria-selected="true"] p {{
-        color: {TEXT_PRIMARY} !important;
-    }}
-    .stTabs [data-baseweb="tab-highlight"] {{
-        background: {ACCENT_INK} !important;
-        height: 2px !important;
-    }}
-    .stTabs [data-baseweb="tab-border"] {{
-        display: none !important;
-    }}
+    [data-testid="stAlertContainer"] {{ padding: 8px 14px !important; min-height: 0 !important; }}
+    [data-testid="stAlertContainer"] p {{ font-size: 0.875rem; line-height: 1.45; }}
 
     /* ======================================================================
        TEXT ROLES
        ====================================================================== */
-    hr {{
-        border: none !important;
-        border-top: 1px solid {HAIRLINE} !important;
-        margin: 24px 0 !important;
-    }}
-
+    [data-testid="stCaptionContainer"] {{ opacity: 1 !important; }}
     [data-testid="stCaptionContainer"],
     [data-testid="stCaptionContainer"] * {{
         color: {TEXT_MUTED} !important;
     }}
+    [data-testid="stCaptionContainer"] p {{ font-size: 0.8125rem; line-height: 1.5; }}
 
     [data-testid="stTooltipIcon"] svg {{
         color: {TEXT_MUTED} !important;
@@ -439,17 +257,6 @@ def _get_cached_css() -> str:
 
     .stApp strong {{
         font-weight: 600;
-    }}
-
-    /* Quiet note block, used for the subsampling note in the sidebar */
-    .lab-note {{
-        font-size: 0.8125rem;
-        line-height: 1.45;
-        padding: 8px 12px;
-        border: 1px solid {HAIRLINE};
-        border-radius: 8px;
-        background: {BG_CARD};
-        color: {TEXT_SECONDARY};
     }}
 
     /* Statistics table: labels left, tabular mono figures right */
@@ -488,6 +295,7 @@ def _get_cached_css() -> str:
     .stApp:has(section[data-testid="stSidebar"][data-collapsed="true"]) .st-key-main_logo {{
         display: block; position: fixed; top: 11px; left: 58px; width: 96px; z-index: 999991;
     }}
+    .stApp:has(section[data-testid="stSidebar"][data-collapsed="true"]) .block-container {{ padding-top: 60px !important; }}
     .st-key-main_logo button, .st-key-main_logo button:hover,
     .st-key-main_logo button:focus, .st-key-main_logo button:active {{
         width: 96px; height: 39px; min-height: 0; padding: 0;
@@ -511,8 +319,9 @@ def _get_cached_css() -> str:
        ====================================================================== */
     .block-container {{
         max-width: 1600px !important;
-        padding: 32px 32px 64px 32px !important;
+        padding: 20px 32px 64px 32px !important;
     }}
+    [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {{ gap: 0.75rem; }}
     [data-testid="stHorizontalBlock"] {{
         gap: 16px !important;
     }}
@@ -531,7 +340,6 @@ def _get_cached_css() -> str:
        DATA FORM
        ====================================================================== */
     .lede {{
-        max-width: 46rem;
         font-size: 1rem;
         line-height: 1.6;
         color: {TEXT_SECONDARY};
@@ -578,11 +386,12 @@ def _get_cached_css() -> str:
         margin-top: 4px;
     }}
     .ack .author {{
-        margin: 12px 0 0;
+        margin: 36px 0 0;
     }}
     .ack .author a {{
         display: inline;
     }}
+    [data-testid="stMarkdownContainer"]:has(.load-item), [data-testid="stMarkdownContainer"]:has(.loaded-banner) {{ margin-bottom: 0 !important; }}
     .load-item {{
         padding: 6px 0;
         font-size: 0.875rem;
@@ -596,7 +405,7 @@ def _get_cached_css() -> str:
         color: {TEXT_MUTED};
     }}
 
-    /* Sidebar command centre: compact section labels, a card for the loaded request */
+    /* Sidebar: compact section labels, a card for the loaded request */
     .sb-label {{
         font-size: 0.6875rem;
         font-weight: 600;
@@ -616,10 +425,112 @@ def _get_cached_css() -> str:
         border: 1px solid {HAIRLINE};
         border-radius: 8px;
         background: {BG_CARD};
-        margin-bottom: 6px;
+        margin-bottom: 16px;
     }}
     .sb-card b {{ color: {TEXT_PRIMARY}; font-weight: 600; }}
     .sb-card .mono {{ font-family: {MONO}; font-size: 0.75rem; }}
+    .stButton button:disabled {{ opacity: 0.4 !important; cursor: not-allowed; }}
+    /* Color scale as a strip, line colors as chips beside it */
+    .palette-swatch {{ display: flex; gap: 4px; height: 10px; margin: -2px 0 14px 0; }}
+    .palette-swatch span {{ flex: 1; border-radius: 3px; }}
+    .palette-swatch i {{ width: 10px; border-radius: 3px; border: 1px solid {HAIRLINE_STRONG}; }}
+
+    /* Title of a page with a button beside it; the bar that chooses a plot stays in view */
+    [data-testid="stHeader"] {{ pointer-events: none; }}
+    [data-testid="stHeader"] * {{ pointer-events: auto; }}
+    [data-testid="stHeader"], [data-testid="stToolbar"] {{ background: transparent !important; }}
+    [data-testid="stLayoutWrapper"]:has(> .st-key-plot_bar .st-key-plot_tabs) {{ position: sticky; top: 0; z-index: 100; }}
+    .st-key-plot_bar {{ background: {BG_PAGE}; }}
+    .st-key-plot_bar:has(.st-key-plot_tabs) {{ border-bottom: 1px solid {HAIRLINE}; }}
+    .st-key-plot_tabs {{ padding: 8px 0 10px; }}
+    .st-key-plot_head {{ min-height: 40px; }}
+    .st-key-plot_head h3 {{ padding: 4px 0 !important; margin: 0 !important; }}
+    .st-key-plot_head [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+    [class*="st-key-halves_"] > [data-testid="stLayoutWrapper"] {{ flex: 1 1 330px !important; min-width: min(330px, 100%); }}
+    [class*="st-key-halves_"] > [data-testid="stLayoutWrapper"]:last-child {{ flex-basis: 400px !important; min-width: min(400px, 100%); }}
+    /* Limits of a box, shown while it is in use. The note takes no room, so the box lines up with its neighbors */
+    [class*="st-key-lim_"] {{ position: relative; overflow: visible !important; }}
+    [class*="st-key-lim_"], [class*="st-key-lim_"] [data-testid="stVerticalBlock"] {{ gap: 0 !important; }}
+    [class*="st-key-lim_"] [data-testid="stElementContainer"]:has(.lim-pop) {{ position: static; height: 0; min-height: 0; }}
+    .lim-pop {{
+        display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 1000; padding: 5px 9px;
+        background: {BG_RAISED}; border: 1px solid {HAIRLINE_STRONG}; border-radius: 6px; font-size: 0.75rem;
+        line-height: 1.3; color: {TEXT_PRIMARY}; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }}
+    [class*="st-key-lim_"]:focus-within .lim-pop {{ display: block; }}
+    [class*="st-key-fs_"] [data-testid="stExpanderDetails"], [class*="st-key-fs_"] [data-testid="stExpander"] details {{ overflow: visible !important; }}
+    [class*="st-key-lim_plain"] [data-testid="stNumberInputStepDown"],
+    [class*="st-key-lim_plain"] [data-testid="stNumberInputStepUp"] {{ display: none; }}
+    /* Rows of controls: one line for the labels, 40 px for every box and button */
+    [class*="st-key-bar_"] [data-testid="stWidgetLabel"] p {{ white-space: nowrap; }}
+    [class*="st-key-bar_"] [data-testid="stButtonGroup"] button:not([aria-label^="Help"]), [class*="st-key-bar_"] [data-testid="stPopover"] button,
+    [class*="st-key-fs_"] [data-testid="stExpanderDetails"] .stButton button {{ min-height: 40px !important; height: 40px; }}
+    [class*="st-key-bar_"] > [data-testid="stElementContainer"] > [data-testid="stCheckbox"] {{
+        min-height: 40px; justify-content: center; margin-bottom: 0;
+    }}
+    /* The help icon stands next to its label everywhere */
+    [data-testid="stWidgetLabel"] {{ min-height: 24px; }}
+    [data-testid="stWidgetLabel"] > div:has(> .stTooltipIcon) {{ flex: 0 0 auto; margin-left: 6px; }}
+    /* Fitted ranges beside a spectrum, positions beside the orbits */
+    table.lab-fits, table.lab-place {{ width: 100%; border-collapse: collapse; border: none !important; font-size: 0.875rem; }}
+    table.lab-fits th, table.lab-place th {{
+        text-align: right; font-weight: 500; font-size: 0.75rem; color: {TEXT_MUTED}; border: none !important;
+        border-bottom: 1px solid {HAIRLINE_STRONG} !important; padding: 0 0 6px 8px !important;
+    }}
+    table.lab-fits th:first-child {{ text-align: left; padding-left: 0 !important; }}
+    table.lab-fits td, table.lab-place td {{
+        border: none !important; border-bottom: 1px solid {HAIRLINE} !important; padding: 7px 0 7px 8px !important;
+        vertical-align: top; text-align: right; font-family: {MONO}; font-variant-numeric: tabular-nums;
+    }}
+    table.lab-fits td:first-child, table.lab-place td:first-child {{
+        text-align: left; padding-left: 0 !important; color: {TEXT_SECONDARY}; font-family: inherit;
+    }}
+    table.lab-place td.word {{ font-family: inherit; }}
+    table.lab-fits td:last-child {{ white-space: nowrap; }}
+    table.lab-fits i {{ display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }}
+    table.lab-fits small {{ display: block; margin: 2px 0 0 18px; color: {TEXT_MUTED}; font-size: 0.75rem; line-height: 1.45; }}
+    table.lab-place small {{ color: {TEXT_MUTED}; font-size: 0.75rem; }}
+    [class*="st-key-beside_"] {{ min-width: 270px; }}
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-beside_"]) {{ align-self: flex-start; }}
+    table.lab-units td:last-child span {{ color: {TEXT_MUTED}; display: inline-block; min-width: 3.2em; text-align: left; }}
+    table.lab-place th:first-child {{ text-align: left; padding-left: 0 !important; }}
+    table.lab-checks td.yes {{ color: #5bb98b; }}
+    table.lab-checks td.no {{ color: #e5a54b; }}
+    .st-key-download_list [data-testid="stDownloadButton"] button {{
+        min-height: 30px !important; padding: 0 8px !important; justify-content: flex-start; background: transparent !important;
+        border-color: transparent !important; box-shadow: none !important;
+    }}
+    .st-key-download_list [data-testid="stDownloadButton"] button:hover {{ background: {BG_RAISED} !important; }}
+
+    /* A figure and its settings: one surface, no boxes around it */
+    [data-testid="stPlotlyChart"] {{ border-radius: 8px; overflow: hidden; }}
+    [class*="st-key-fs_"] [data-testid="stExpander"] details,
+    [class*="st-key-quiet_"] details {{ background: transparent !important; border: none !important; }}
+    [class*="st-key-fs_"] [data-testid="stExpander"] summary,
+    [class*="st-key-quiet_"] summary {{ background: transparent !important; }}
+    [class*="st-key-fs_"] summary p, [class*="st-key-quiet_"] summary p {{ font-size: 0.875rem; color: {TEXT_SECONDARY}; }}
+    [class*="st-key-fs_"] summary:hover p, [class*="st-key-quiet_"] summary:hover p {{ color: {TEXT_PRIMARY}; }}
+    [class*="st-key-fs_"] [data-testid="stExpander"] {{ margin-top: 6px; }}
+    [class*="st-key-fs_"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+    [class*="st-key-fs_"] summary *, [class*="st-key-quiet_"] summary * {{ opacity: 1 !important; }}
+    .stButton > button[kind="tertiary"] {{
+        background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+        padding: 0 4px !important; color: {TEXT_SECONDARY} !important;
+    }}
+    .stButton > button[kind="tertiary"]:hover {{ color: {TEXT_PRIMARY} !important; }}
+    [class*="st-key-fs_"] [data-testid="stExpanderDetails"] [data-testid="stVerticalBlock"] {{ gap: 0.4rem; }}
+    [class*="st-key-fs_"] [data-testid="stWidgetLabel"] p {{ font-size: 0.8125rem; color: {TEXT_SECONDARY}; white-space: nowrap; }}
+    /* Plasma parameters: every row is a button that plots the parameter */
+    [class*="st-key-pp_rows"] {{ gap: 0 !important; margin-bottom: 8px; }}
+    [class*="st-key-pp_rows"] [data-testid="stHorizontalBlock"] {{
+        border-bottom: 1px solid {HAIRLINE}; min-height: 28px; align-items: center;
+    }}
+    [class*="st-key-pp_rows"] button {{ min-height: 1.6rem !important; padding: 0 0.45rem !important; text-align: left; }}
+    [class*="st-key-pp_rows"] button[kind="tertiary"]:hover {{ text-decoration: underline; }}
+    [class*="st-key-pp_rows"] button p {{ font-size: 0.8125rem; white-space: nowrap; overflow: visible; }}
+    [class*="st-key-pp_rows"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+    .pp-value {{ white-space: nowrap; font-family: {MONO}; font-size: 0.8125rem; color: {TEXT_PRIMARY}; text-align: right; }}
+    .pp-value span {{ color: {TEXT_MUTED}; display: inline-block; min-width: 3.2em; text-align: left; }}
     section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: 0.45rem; }}
     section[data-testid="stSidebar"] .stButton button {{ min-height: 2.1rem; padding: 0.2rem 0.6rem; }}
     [data-testid="stSidebarNav"] {{ padding-top: 0.25rem; }}
@@ -659,19 +570,6 @@ def _get_cached_css() -> str:
         padding-top: 12px !important;
         border-top: none !important;
     }}
-
-    /* PSD details line under the spectrum */
-    .psd-details {{
-        font-size: 0.8125rem;
-        line-height: 1.6;
-        color: {TEXT_MUTED};
-        margin-top: 10px;
-        padding: 8px 12px;
-        border: 1px solid {HAIRLINE};
-        border-radius: 8px;
-        background: {BG_CARD};
-    }}
-    .psd-details b {{ color: {TEXT_SECONDARY}; font-weight: 600; }}
 
     /* ======================================================================
        MISSION INFO DIALOG
@@ -832,20 +730,11 @@ def _get_cached_css() -> str:
         }}
     }}
 
-    [data-testid="stImageCaption"],
-    [data-testid="caption"] {{
-        color: {TEXT_MUTED} !important;
-        font-size: 0.8125rem !important;
-    }}
     </style>
     """
 
 
 def apply_custom_css():
-    """Apply the MMS Lab theme. Uses a cached CSS string for performance."""
+    """Apply the theme to the page."""
     st.markdown(_get_cached_css(), unsafe_allow_html=True)
 
-
-def get_responsive_columns():
-    """Return appropriate column configuration."""
-    return [1, 1, 1]

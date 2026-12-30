@@ -7,5 +7,4 @@ __pycache__/
 pydata/
 .env
 .streamlit/secrets.toml
-mms_cdf_export.zip
 *.cdf

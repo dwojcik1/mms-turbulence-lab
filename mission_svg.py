@@ -1,6 +1,6 @@
 """
 Diagrams for the mission dialog, drawn in code so they stay sharp at any size
-and follow the app's colours.
+and follow the app's colors.
 """
 
 import numpy as np
@@ -72,7 +72,7 @@ def orbit_svg() -> str:
 
 
 def formation_svg() -> str:
-    # A regular tetrahedron seen slightly from above; MMS4 sits behind the front face
+    # A regular tetrahedron seen slightly from above; MMS 4 sits behind the front face
     v = {1: (180, 34), 2: (92, 172), 3: (268, 172), 4: (196, 128)}
     front = [(1, 2), (1, 3), (2, 3)]
     back = [(1, 4), (2, 4), (3, 4)]
@@ -89,7 +89,7 @@ def formation_svg() -> str:
         dx, dy, anchor = offsets[k]
         craft += (
             f'<rect x="{x - 6}" y="{y - 4}" width="12" height="8" rx="2" fill="#19191b" stroke="{ACCENT}" stroke-width="1.4"/>'
-            f'<text x="{x + dx}" y="{y + dy}" fill="{INK}" font-size="10.5" text-anchor="{anchor}">MMS{k}</text>'
+            f'<text x="{x + dx}" y="{y + dy}" fill="{INK}" font-size="10.5" text-anchor="{anchor}">MMS {k}</text>'
         )
     return f"""
 <svg viewBox="0 0 {W} {H}" role="img" aria-label="Tetrahedral formation of the four MMS spacecraft" class="mission-svg">

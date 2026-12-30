@@ -244,7 +244,10 @@ def resolve(instrument: str, probe: str, rate: str, datatype: str = '', quantity
                             energy=rf'^mms{p}_epd_feeps_{r}_l2_{sp}_(top|bottom)_energy_centroid_sensorid_\d+$',
                             energy_unit='keV',
                             # The highest FEEPS channel is an integral channel, not a band
-                            drop_last=True))]
+                            drop_last=True,
+                            # The lowest channel is noise or sunlight in most telescopes, except for the electrons
+                            # of MMS 1 (PySPEDAS, mms_feeps_remove_bad_data)
+                            drop_first=sp == 'ion' or p != '1'))]
 
     if instrument == 'eis':
         sp = species or INSTRUMENTS['eis'].species.get(dt, ['proton'])[0]

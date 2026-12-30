@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "MMS Turbulence Lab"
+abstract: "Turbulence diagnostics for data of NASA's Magnetospheric Multiscale mission in the browser: event overviews, plasma parameters, power and wavelet spectra, PDFs, structure functions, phase coherence, the energy cascade rate and PVI."
+authors:
+  - family-names: "Wójcik"
+    given-names: "Dariusz A."
+    website: "https://dwojcik1.github.io"
+url: "https://mms-turbulence-lab.streamlit.app"
+repository-code: "https://github.com/dwojcik1/mms-turbulence-lab"
+keywords:
+  - space physics
+  - plasma turbulence
+  - MMS
+  - magnetosphere
+  - magnetic reconnection
