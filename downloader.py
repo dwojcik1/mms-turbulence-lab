@@ -40,17 +40,24 @@ _FMT = '%Y-%m-%d %H:%M:%S'
 
 _thread_local = threading.local()
 _downloads = threading.BoundedSemaphore(MAX_DOWNLOADS)
-_cdaweb_requests = threading.BoundedSemaphore(2)      # CDAWeb answers "too many requests" beyond a few at once
+_cdaweb_requests = threading.BoundedSemaphore(3)      # a fourth one at a time is answered with "come back in 5 min"
 _parsing = threading.Lock()       # one large file at a time: parsing several multiplies the peak memory
 _file_locks: Dict[str, threading.Lock] = {}
+
+
+class _ShortRetry(Retry):
+    def get_retry_after(self, response):
+        """A busy server can ask for a wait of minutes; the user would see a page that hangs."""
+        wait = super().get_retry_after(response)
+        return wait and min(wait, 10)
 
 
 def _session() -> requests.Session:
     """A session per thread, which keeps its connections and retries failed requests."""
     if not hasattr(_thread_local, "session"):
         session = requests.Session()
-        session.mount('https://', HTTPAdapter(max_retries=Retry(total=3, backoff_factor=0.5,
-                                                                status_forcelist=[500, 502, 503, 504])))
+        session.mount('https://', HTTPAdapter(max_retries=_ShortRetry(total=3, backoff_factor=0.5,
+                                                                     status_forcelist=[500, 502, 503, 504])))
         _thread_local.session = session
     return _thread_local.session
 
@@ -408,12 +415,12 @@ _cdaweb_down_until = 0.0
 
 
 def _load_variables(dataset: Optional[str], spec: dict, variables: List[str], start, end):
-    """(times, values, source) of variables on one time axis. Burst data come from the SDC first, other data from
-    CDAWeb first (dataset None: not there), and each is the other's fallback."""
+    """(times, values, source) of variables on one time axis. Burst data and the small position files come from
+    the SDC first, other data from CDAWeb first (dataset None: not there), and each is the other's fallback."""
     global _cdaweb_down_until
     sources = [('MMS SDC', lambda: _load_via_sdc(spec, variables, start, end))]
     if dataset:
-        sources.insert(1 if spec['rate'] == 'brst' else 0,
+        sources.insert(1 if spec['rate'] == 'brst' or spec['instrument'] == 'mec' else 0,
                        ('CDAWeb', lambda: _load_via_cdaweb(dataset, variables, start, end)))
     errors = []
     for name, load in sources:
@@ -792,10 +799,15 @@ def _omni_day(day: datetime) -> pd.DataFrame:
     t0 = day.strftime('%Y%m%dT000000Z')
     t1 = (day + timedelta(days=1)).strftime('%Y%m%dT000000Z')
     url = f"{CDAWEB_REST}/OMNI_HRO_1MIN/data/{t0},{t1}/{','.join(OMNI_VARS)}"
-    r = _session().get(url, params={'format': 'cdf'}, headers={'Accept': 'application/json'}, timeout=HTTP_TIMEOUT)
+    try:
+        with _cdaweb_requests:
+            r = _session().get(url, params={'format': 'cdf'}, headers={'Accept': 'application/json'}, timeout=HTTP_TIMEOUT)
+        if r.status_code != 404:
+            r.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError("the solar wind data (OMNI at CDAWeb) could not be reached, try again in a minute") from e
     if r.status_code == 404:  # CDAWeb answers 404 for a range with no data
         raise ValueError(f"no OMNI data for {day:%Y-%m-%d}")
-    r.raise_for_status()
     files = [f['Name'] for f in r.json().get('FileDescription', []) if f.get('Name')]
     if not files:
         raise ValueError(f"no OMNI data for {day:%Y-%m-%d}")

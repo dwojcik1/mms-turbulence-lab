@@ -378,11 +378,11 @@ def _remove_spec(i: int):
 def _spec_sdc(spec: dict, probe: str) -> list:
     """SDC file specs behind one form selection on one spacecraft; 'subset' tells whether CDAWeb cuts the interval out
     of them, so that no whole file is downloaded."""
-    survey = spec['rate'] != 'brst'
+    cut = spec['rate'] != 'brst' and spec['inst'] != 'mec'
     if spec['inst'] == 'fgm':
-        return [dict(probe=probe, instrument='fgm', rate=spec['rate'], level='l2', subset=survey)]
-    return [dict(pr.sdc, subset=survey and bool(pr.cdaweb)) for pr in resolve(spec['inst'], probe, spec['rate'], spec['datatype'], spec['quantity'],
-                                     spec['species'], spec['coord'] or 'gse')]
+        return [dict(probe=probe, instrument='fgm', rate=spec['rate'], level='l2', subset=cut)]
+    return [dict(pr.sdc, subset=cut and bool(pr.cdaweb)) for pr in resolve(
+        spec['inst'], probe, spec['rate'], spec['datatype'], spec['quantity'], spec['species'], spec['coord'] or 'gse')]
 
 
 def _load_spec(spec: dict, probe: str, trange: list, errors: list) -> dict:
@@ -3381,10 +3381,12 @@ def _positions(trange: tuple, probe: str) -> list:
 def _context_inputs(probe: str, trange: tuple):
     """OMNI around the interval and the positions (GSE, GSM) of one spacecraft."""
     import pandas as pd
-    from downloader import load_omni
+    from downloader import in_parallel, load_omni
     t0, t1 = pd.Timestamp(trange[0]), pd.Timestamp(trange[1])
     pad = max(pd.Timedelta(hours=2), t1 - t0)
-    return load_omni((t0 - pad).to_pydatetime(), (t1 + pad).to_pydatetime()), *_positions(trange, probe)
+    omni, positions = in_parallel(lambda load: load(), (
+        lambda: load_omni((t0 - pad).to_pydatetime(), (t1 + pad).to_pydatetime()), lambda: _quiet(_positions, trange, probe)))
+    return omni, *(positions or _positions(trange, probe))
 
 
 def _upstream_at(omni, index):
