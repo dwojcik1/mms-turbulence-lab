@@ -1,6 +1,6 @@
 """
 MMS Turbulence Lab
-==================
+
 Turbulence diagnostics for data of NASA's Magnetospheric Multiscale mission in the browser.
 """
 
@@ -12,9 +12,9 @@ from datetime import date
 
 import streamlit as st
 
-# MUST be the first Streamlit command
+# Must be the first Streamlit command
 st.set_page_config(page_title="MMS Turbulence Lab", page_icon="assets/favicon.png", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")        # open on a desktop, closed on a phone
 
 import numpy as np
 
@@ -28,9 +28,7 @@ APP_NAME = "MMS Turbulence Lab"
 DRAWN_POINTS = 100_000       # points per time-series plot; every time bin keeps its minimum and maximum
 
 
-# ============================================================================
 # Utilities
-# ============================================================================
 
 def _craft(probe) -> str:
     """'1' -> 'MMS 1'."""
@@ -101,9 +99,8 @@ def _subsample_df(df, target_pts: int):
     return _break_gaps(_subsample_minmax(df, target_pts), df)
 
 
-# A page can show several plots one under another. The page function runs once per plot with its own
-# number, which goes into every widget key. This file runs afresh for every session and rerun (see also
-# mms_data_slicer.py), so the globals are not shared between users.
+# The page function runs once per plot, and the number of the plot goes into every widget key. This file runs
+# afresh for every session and rerun (see mms_data_slicer.py), so users do not share these globals.
 _PLOT = 0
 _POSITION = 0       # place of the plot on the page, from the top
 _STAGE = None       # where the plots of the current page put their figures and details, see _Stage
@@ -208,9 +205,7 @@ def cached_psd(data, times, fs: float = 0.0, longest: int = 16384):
     return compute_psd_welch(data, times, fs, longest)
 
 
-# ============================================================================
 # Requests, shareable links
-# ============================================================================
 
 PAGES = {}                         # filled in main(), so that any page can switch to another
 MISSION_START = date(2015, 9, 1)   # first day of public science data
@@ -532,9 +527,7 @@ def _restore_request(req: dict):
         st.session_state['sidebar_error'] = "; ".join(errors)
 
 
-# ============================================================================
 # Mission info
-# ============================================================================
 
 @st.dialog("MMS Mission", width="large")
 def view_mission_modal():
@@ -555,24 +548,21 @@ def view_mission_modal():
         ("30", "ms", "Electron distributions, FPI burst"),
         ("8192", "/s", "Field samples, SCM and EDP burst"),
     ]
-    for col, (value, unit, label) in zip(st.columns(4), figures):
-        unit_html = f'<span class="unit">{unit}</span>' if unit else ""
-        col.markdown(
-            f'<div class="mission-figure"><div class="value">{value}{unit_html}</div>'
-            f'<div class="label">{label}</div></div>',
-            unsafe_allow_html=True,
-        )
+    cells = "".join(f'<div class="mission-figure"><div class="value">{value}'
+                    + (f'<span class="unit">{unit}</span>' if unit else "")
+                    + f'</div><div class="label">{label}</div></div>' for value, unit, label in figures)
+    st.markdown(f'<div class="mission-figures">{cells}</div>', unsafe_allow_html=True)
 
     st.markdown(f"""
     <div class="mission-diagrams">
         <figure class="mission-section">
-            <h4>Orbit</h4>
+            <h3>Orbit</h3>
             {orbit_svg()}
             <figcaption>Elliptical orbit at 28° inclination, perigee 1.2 R<sub>E</sub>. Phase 1 crossed the dayside
             magnetopause; phase 2 raised apogee into the magnetotail. Distances to scale.</figcaption>
         </figure>
         <figure class="mission-section">
-            <h4>Formation</h4>
+            <h3>Formation</h3>
             {formation_svg()}
             <figcaption>The tetrahedron is resized for each science phase. Spin-stabilized at 3 rpm,
             so survey particle data come once per spin or faster.</figcaption>
@@ -582,7 +572,7 @@ def view_mission_modal():
 
     st.markdown("""
     <div class="mission-section">
-        <h4>Instruments in This App</h4>
+        <h3>Instruments in This App</h3>
         <table class="mission-table">
             <thead><tr><th>Instrument</th><th>Measures</th><th>Survey</th><th>Burst</th></tr></thead>
             <tbody>
@@ -603,7 +593,7 @@ def view_mission_modal():
 
     st.markdown("""
     <div class="mission-section">
-        <h4>Science Objectives</h4>
+        <h3>Science Objectives</h3>
         <ul class="grid-2">
             <li><strong>Reconnection physics</strong> What starts and stops it, and how field lines break and reconnect</li>
             <li><strong>Particle acceleration</strong> How particles are heated and accelerated to high energies</li>
@@ -615,8 +605,8 @@ def view_mission_modal():
 
     # Each entry is a peer-reviewed MMS result; links resolve via DOI.
     st.markdown("""
-    <div class="mission-section" style="margin-top:16px">
-        <h4>Selected MMS Results</h4>
+    <div class="mission-section">
+        <h3>Selected MMS Results</h3>
         <ul class="grid-2">
             <li><strong>Electron-only reconnection</strong> Reconnection in the turbulent magnetosheath without ion coupling, with super-Alfvénic electron jets.
                 <a href="https://doi.org/10.1038/s41586-018-0091-5" target="_blank">Phan et al. 2018, Nature</a></li>
@@ -638,17 +628,11 @@ def view_mission_modal():
         st.rerun()
 
 
-# ============================================================================
 # Data form
-# ============================================================================
 
 APP_LEDE = (
-    "Load field and particle data from NASA's Magnetospheric Multiscale (MMS) mission on one or all four "
-    "spacecraft and study them in one place: event overviews, the upstream solar wind and the region of the "
-    "interval, plasma parameters, power and wavelet spectra with spectral ranges classified by plasma scale, PDFs, "
-    "turbulence intensity, structure functions, scale-dependent kurtosis, phase coherence, the energy cascade rate and "
-    "PVI. Any plots can be put one under another. The data come from the MMS Science Data "
-    "Center and NASA CDAWeb."
+    "Turbulence diagnostics for data of NASA's Magnetospheric Multiscale (MMS) mission. Choose an instrument and an "
+    "interval, load it from the MMS Science Data Center or NASA CDAWeb, then open any page in the sidebar."
 )
 
 # Published events with burst data, as starting points
@@ -701,7 +685,7 @@ def _newest(latest: str | None) -> date:
 
 
 def _step(number: int, title: str):
-    st.markdown(f"<div class='form-step'><span class='form-step-n'>{number}</span>{title}</div>",
+    st.markdown(f"<div class='form-step'><h2><span class='form-step-n'>{number}</span> {title}</h2></div>",
                 unsafe_allow_html=True)
 
 
@@ -896,7 +880,6 @@ def _render_availability(start, end, probe: str, inst_key: str, rate: str, datat
 
 def render_nasa_download_form():
     """Three steps: instrument, product, time range. Options come from catalog.py."""
-    # --- 1. Instrument -------------------------------------------------------
     _step(1, "Instrument and Spacecraft")
     c_inst, c_probe = st.columns([3, 1])
     inst_key = c_inst.selectbox("Instrument", list(INSTRUMENTS), key="inst_key", format_func=lambda k: INSTRUMENTS[k].name)
@@ -909,7 +892,6 @@ def render_nasa_download_form():
     ref_probe = probes[0]
     st.caption(inst.desc)
 
-    # --- 2. Product ----------------------------------------------------------
     _step(2, "Data Product")
     several = lambda options: any(len(v) > 1 for v in options.values())
     n_boxes = 1 + (inst_key == 'fpi' or several(inst.rates)) + several(inst.quantities) + several(inst.species) + several(inst.coords)
@@ -949,7 +931,7 @@ def render_nasa_download_form():
                 species=species, coord=coord)
     extras = st.session_state.setdefault("extra_products", [])
     if extras:
-        st.markdown("<div class='form-note' style='text-align:left'>Load List</div>", unsafe_allow_html=True)
+        st.markdown("<div class='form-note'>Load List</div>", unsafe_allow_html=True)
         for i, s_ in enumerate(extras):
             c_lbl, c_rm = st.columns([5, 1], vertical_alignment="center")
             c_lbl.markdown(f"<div class='load-item'>{_spec_label(s_)}</div>", unsafe_allow_html=True)
@@ -959,7 +941,6 @@ def render_nasa_download_form():
               on_click=_add_spec, args=(spec,), disabled=in_list,
               help="Load several products for one interval. They are drawn as stacked panels on a shared time axis.")
 
-    # --- 3. Time range -------------------------------------------------------
     _step(3, "Time Range")
     st.selectbox("Known Events", [e[0] for e in EXAMPLE_EVENTS], index=None, key="example_event",
                  placeholder="Start from a published event (optional)", on_change=_use_example,
@@ -1014,7 +995,7 @@ def render_nasa_download_form():
             if rate == 'brst':
                 st.caption("Burst data exist only for selected intervals. The burst intervals for this "
                            "day are listed under the time range.")
-    st.markdown("<div class='form-note'>Data stay in this session until you export them</div>",
+    st.markdown("<div class='form-note'>Loaded data last for this session only. Export what you want to keep.</div>",
                 unsafe_allow_html=True)
 
 
@@ -1147,11 +1128,11 @@ def _last_updated() -> str:
     except Exception:
         when = datetime.fromtimestamp(max(os.path.getmtime(os.path.join(here, f))
                                           for f in os.listdir(here) if f.endswith('.py')))
-    return when.strftime('%B %d, %Y')
+    return f"{when.day} {when:%B %Y}"
 
 
 def render_data_loader():
-    st.markdown(f"## {APP_NAME}")
+    st.container(key="home_head").markdown(f"# {APP_NAME}")
     st.markdown(f"<p class='lede'>{APP_LEDE}</p>", unsafe_allow_html=True)
 
     req = st.session_state.get('request')
@@ -1179,8 +1160,8 @@ def render_data_loader():
             This work relies on the efforts of the whole MMS team, including instrument development,
             science operations and the Science Data Center at the University of Colorado.
             <a href="https://doi.org/10.1007/s11214-015-0164-9" target="_blank">Burch et al. 2016, Space Sci. Rev.</a>
-            <p class="author">Built by <a href="https://dwojcik1.github.io" target="_blank">Dariusz A. Wójcik</a>,
-            Last updated: {_last_updated()}.</p>
+            <p class="author">Built by <a href="https://dwojcik1.github.io" target="_blank">Dariusz A. Wójcik</a>.
+            Last updated {_last_updated()}.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1198,8 +1179,7 @@ def _render_citation():
     year = _last_updated()[-4:]
     link = f"https://doi.org/{APP_DOI}" if APP_DOI else APP_URL
     field = f"  doi     = {{{APP_DOI}}},\n" if APP_DOI else ""
-    _, middle, _ = st.columns([1, 4, 1])
-    with middle.expander("How to Cite This App", icon=":material/format_quote:", type="compact", key="quiet_cite"):
+    with st.expander("How to Cite This App", icon=":material/format_quote:", type="compact", key="quiet_cite"):
         st.caption("Reference")
         st.code(f"Wójcik, D. A. ({year}). {APP_NAME} [Computer software]. {link}", language=None, wrap_lines=True)
         st.caption("Sentence for the acknowledgements, methods or data availability section")
@@ -1214,9 +1194,7 @@ def _render_citation():
                    "Science Data Center.")
 
 
-# ============================================================================
 # Sidebar
-# ============================================================================
 
 def _sb_label(text: str, first: bool = False):
     st.markdown(f"<div class='sb-label{' first' if first else ''}'>{text}</div>", unsafe_allow_html=True)
@@ -1314,7 +1292,6 @@ def render_sidebar():
                             _restore_request(h)
                         st.rerun()
 
-            _sb_label("Colors")
             _render_color_choice()
 
         _sb_label("Tools", first=not loaded)
@@ -1336,9 +1313,7 @@ def render_sidebar():
                     unsafe_allow_html=True)
 
 
-# ============================================================================
 # Shared helpers for the analysis pages
-# ============================================================================
 
 _MAGNITUDES = ('bt', 'et', 'vt', 'r', 'magnitude')
 
@@ -1386,7 +1361,7 @@ def _options(place):
 def _head(title: str):
     """Title of a page. Returns the place for a button at the right end of its line."""
     head = st.container(horizontal=True, vertical_alignment="center", key="plot_head")
-    head.markdown(f"### {title}", width="stretch")
+    head.markdown(f"# {title}", width="stretch")
     return head.container(width="content")
 
 
@@ -1577,9 +1552,7 @@ def _on_grid(df, cols):
     return pd.to_datetime(t_ns[0] + np.arange(n) * dt * 1e9), grid, dt
 
 
-# ============================================================================
 # Time series
-# ============================================================================
 
 def _two_lines(key: str) -> str:
     """Dataset name for an axis title; when long, what stands in parentheses goes on its own line."""
@@ -1714,7 +1687,7 @@ def _formation(trange: tuple):
 
 
 def _render_formation(trange: tuple):
-    st.markdown("#### Formation")
+    st.markdown("## Formation")
     try:
         with st.spinner("Loading the positions of the four spacecraft"):
             geo, center = _formation(trange)
@@ -1735,9 +1708,7 @@ def _render_formation(trange: tuple):
                "(Robert et al. 1998); both are 0 for a regular tetrahedron.")
 
 
-# ============================================================================
 # Data quality and statistics
-# ============================================================================
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=32)
 def _vector_stats(values: np.ndarray, dt: float):
@@ -1751,7 +1722,7 @@ def render_summary_analysis(datasets: dict, info: dict):
     menu = _head(PAGE_TITLES['render_summary_analysis'])
     tables = {}
     valid = _valid(datasets)
-    st.markdown("#### Data Coverage")
+    st.markdown("## Data Coverage")
     rows = []
     for k, df in valid.items():
         q = data_quality(df.index.values)
@@ -1768,7 +1739,7 @@ def render_summary_analysis(datasets: dict, info: dict):
 
     vectors = {k: df for k, df in _lines(valid).items() if len(_components(df)) == 3 and not _is_position(df)}
     if vectors:
-        st.markdown("#### Fluctuations of Vector Fields")
+        st.markdown("## Fluctuations of Vector Fields")
         rows = []
         for k, df in vectors.items():
             s = _vector_stats(np.ascontiguousarray(df[_components(df)].to_numpy(dtype=np.float64)), _cadence(df))
@@ -1795,7 +1766,7 @@ def render_summary_analysis(datasets: dict, info: dict):
         st.caption(f"Median position, {k}: X = {pos['X']:.1f}, Y = {pos['Y']:.1f}, Z = {pos['Z']:.1f} R_E "
                    f"({valid[k].attrs.get('coord', '')}), R = {pos['R']:.1f} R_E")
 
-    st.markdown("#### Variables")
+    st.markdown("## Variables")
     rows = []
     for k, df in _lines(valid).items():
         dt = _cadence(df)
@@ -1813,7 +1784,7 @@ def render_summary_analysis(datasets: dict, info: dict):
         st.dataframe(tables["Variables"], hide_index=True, width="stretch")
 
     if spectra := {k: df for k, df in valid.items() if df.attrs.get('kind') == 'spectrogram'}:
-        st.markdown("#### Energy Spectrograms")
+        st.markdown("## Energy Spectrograms")
         rows = []
         for k, df in spectra.items():
             e = df.attrs.get('energies') or [np.nan]
@@ -1838,9 +1809,7 @@ def _download_tables(place, tables: dict):
                            on_click="ignore", width="stretch", key="dl_all")
 
 
-# ============================================================================
 # Plasma parameters
-# ============================================================================
 
 _FPI_RATES = {'fast': "fast survey", 'brst': "burst"}
 
@@ -2121,9 +2090,7 @@ def _render_separation(trange: tuple, params: dict):
                "estimates need separations smaller than the structure.")
 
 
-# ============================================================================
 # Power spectral density
-# ============================================================================
 
 def _psd_kind(df) -> tuple:
     """(nominal sampling frequency or 0, longest segment). FSM and EDP burst data reach down to DC at 8192
@@ -2319,7 +2286,7 @@ def render_psd_analysis(datasets: dict, info: dict):
         _psd_details(key, df, info, plasma, psd, fits, mode, mach, (float(f[0]), float(f[-1])), len(f) - len(ff))
     if df.attrs.get('label') == 'B' and len(_components(df)) == 3:
         with _STAGE.under[_PLOT]:
-            box = st.expander("Anisotropy of B", icon=":material/swap_vert:", key=_k("psd_aniso"), on_change="rerun")
+            box = st.expander("Anisotropy of B", key=_k("psd_aniso"), on_change="rerun")
             if box.open:
                 with box:
                     _render_anisotropy(df, _components(df), plasma, scales, probe, df.attrs.get('coord', ''))
@@ -2351,8 +2318,8 @@ def _psd_details(key, df, info, plasma, psd, fits, mode, mach, limits, lines: in
             st.caption(f"Breaks: {txt}")
     if mode in ("Automatic", "Manual") and not plasma and info['trange']:
         st.caption("Without the plasma parameters of this interval the ranges are only numbered and the scales are "
-                   "not marked.")
-        _compute_plasma_button(info, "pp_compute_psd", "Compute Them (downloads FPI moments)")
+                   "not marked. Computing them downloads the FPI moments.")
+        _compute_plasma_button(info, "pp_compute_psd")
     elif plasma and mach < 2:
         st.caption(f"Slow flow, V/V_A = {mach:.2g}: Taylor's hypothesis does not hold, so f_ci marks the ion scales "
                    "and lengths are not put on the frequency axis. The electron break has no known place then, so a sub-ion "
@@ -2444,9 +2411,7 @@ def _render_anisotropy(df, comps, plasma, scales, probe, coord):
                "so low frequencies mix in the rotation of the field itself.")
 
 
-# ============================================================================
 # Wavelet spectrogram
-# ============================================================================
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=4)      # about 20 MB each
 def _wavelet(values: np.ndarray, dt: float, f_lo: float, f_hi: float, n_freq: int):
@@ -2564,9 +2529,7 @@ def render_wavelet_analysis(datasets: dict, info: dict):
                   if factor > 1 else ""))
 
 
-# ============================================================================
 # PDF and moments
-# ============================================================================
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=128)
 def _ext_stats(values: np.ndarray, dt: float):
@@ -2701,9 +2664,7 @@ def render_pdf_analysis(datasets: dict, info: dict):
             st.error(f"Statistics: {e}")
 
 
-# ============================================================================
 # Structure functions and scale-dependent kurtosis
-# ============================================================================
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=16)
 def _sf(values: np.ndarray, max_lag: int, n_lags: int):
@@ -2772,7 +2733,7 @@ def _render_exponents(key, col, tau, sf, orders, p_max, dt, n):
     import plotly.graph_objects as go
     from physics import scaling_exponents
     from plots import lab_style, auto_legend
-    st.markdown("#### Scaling Exponents ζ<sub>p</sub>", unsafe_allow_html=True)
+    st.markdown("## Scaling Exponents ζ<sub>p</sub>", unsafe_allow_html=True)
     whole = tau[-1] / tau[0]
     bar = _bar("exponents")
     rng = _lag_range(bar, "Fit", f"sf_fit_{key}_{col}", tau, (tau[0] * whole ** 0.2, tau[0] * whole ** 0.7),
@@ -2813,9 +2774,7 @@ def _render_exponents(key, col, tau, sf, orders, p_max, dt, n):
                "drawn faded.")
 
 
-# ============================================================================
 # Phase coherence
-# ============================================================================
 
 _TRENDS = {'Cubic': 3, 'Linear': 1, 'None': None}
 PHASE_MAX_SAMPLES, PHASE_LAGS = 1 << 18, 30
@@ -2960,9 +2919,7 @@ def render_phase_analysis(datasets: dict, info: dict):
                            "mms_phase_coherence.csv", "text/csv", on_click="ignore", key=f"phase_csv{_suffix()}")
 
 
-# ============================================================================
 # Energy cascade rate (Politano–Pouquet third-order law)
-# ============================================================================
 
 @st.cache_data(show_spinner=False, ttl=3600)
 def _cascade_inputs(probe: str, trange: tuple):
@@ -3146,9 +3103,7 @@ def _cascade_checks(eps, error: float, n_corr: float, mach: float, compress: flo
                f"{failed} of {len(checks)} conditions are not met: do not use ε as a heating rate for this interval.")
 
 
-# ============================================================================
 # Partial variance of increments
-# ============================================================================
 
 def render_pvi_analysis(datasets: dict, info: dict):
     import pandas as pd
@@ -3215,7 +3170,7 @@ def render_pvi_analysis(datasets: dict, info: dict):
                    "follows χ²₃/3, so PVI > 3 would occur in only about 0.0006 % of samples. K(τ) = ⟨ΔB_i⁴⟩/⟨ΔB_i²⟩², "
                    f"averaged over the components, is 3 for Gaussian increments. {_dataset_line(key, df, info)}")
         if events:
-            st.markdown("#### Strongest Events")
+            st.markdown("## Strongest Events")
             st.dataframe(pd.DataFrame({
                 'Peak time (UTC)': pd.to_datetime([e['time'] for e in events]).strftime('%Y-%m-%d %H:%M:%S.%f').str[:-3],
                 'Peak PVI': [f"{e['peak']:.2f}" for e in events],
@@ -3233,9 +3188,7 @@ center of its increment.
 """)
 
 
-# ============================================================================
 # Event overview
-# ============================================================================
 
 _OVERVIEW_PANELS = ["Magnetic Field B", "Electric Field E", "Density", "Ion Velocity", "Electron Velocity",
                     "Temperature", "Ion Spectrogram", "Electron Spectrogram"]
@@ -3361,9 +3314,7 @@ def _components_of(df) -> list:
     return [c for c in df.columns if len(c) == 2 and c[1] in 'xyz']
 
 
-# ============================================================================
 # Location and solar wind
-# ============================================================================
 
 ORBIT_PAD_H = 16  # hours of orbit shown either side of the interval
 
@@ -3749,9 +3700,7 @@ def _t96_cached(times, gsm, pdyn, symh, by, bz):
     return tsyganenko_t96(times, gsm, pdyn, symh, by, bz)
 
 
-# ============================================================================
 # Pages and entry point
-# ============================================================================
 
 PAGE_TITLES = {
     'render_overview': "Event Overview",
@@ -3883,7 +3832,7 @@ def _render_repeated(fn, data, info):
     try:
         for _POSITION, _PLOT in enumerate(plots):
             if n > 1:
-                details[_PLOT].caption(f"PLOT {_POSITION + 1}")
+                details[_PLOT].caption(f"Plot {_POSITION + 1}")
             with controls[_PLOT]:
                 fn(data, info)
         _PLOT = _POSITION = 0

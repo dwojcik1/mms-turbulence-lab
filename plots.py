@@ -1,6 +1,6 @@
 """
 plots.py - Figures
-==================
+
 Plotly figures in one white publication style. They are drawn through figure_settings.show, which adds the
 palette, the font, the ticks and the settings of the user.
 """
@@ -72,9 +72,7 @@ def plot_time_series(df, names: list, ytitle: str, title: str = ''):
     return auto_legend(fig, width=1100)
 
 
-# ============================================================================
-# SPECTROGRAMS AND STACKED PANELS
-# ============================================================================
+# Spectrograms and stacked panels
 
 def _bin_time(df, max_cols: int):
     """Average a spectrogram into at most max_cols time bins (mean ignores NaN)."""
@@ -283,9 +281,7 @@ def plot_stack(panels: List[Dict[str, Any]], title: str = '', max_cols: int = 15
     return fig
 
 
-# =============================================================================
-# LEGEND PLACEMENT
-# =============================================================================
+# Legend placement
 
 def _axis_frac(values, rng, log):
     v = np.asarray(values, dtype=np.float64)
@@ -437,9 +433,7 @@ def _auto_legend(fig, width: int = 1000, max_points: int = 4000):
     return fig
 
 
-# =============================================================================
-# SHARED STYLE
-# =============================================================================
+# Shared style
 
 def gaussian_line(fig):
     """Kurtosis of a Gaussian across a plot with a logarithmic vertical axis."""
@@ -582,9 +576,7 @@ def wavelet_figure(times, freqs, power, coi, series=None, series_label='', unit=
     return fig
 
 
-# =============================================================================
-# PLOTS ONE UNDER ANOTHER
-# =============================================================================
+# Plots one under another
 
 def _legend_entries(fig) -> list:
     """What a legend shows: [(name, color)]."""

@@ -1,6 +1,6 @@
 """
 downloader.py - Data
-====================
+
 MMS data from the Science Data Center at LASP (original CDF files) and NASA CDAWeb (subsets), OMNI from CDAWeb,
 uploaded CDF files, and the availability of data. Datasets and files are cached on disk.
 """
@@ -79,9 +79,7 @@ def in_parallel(fn, items) -> list:
         return list(pool.map(fn, items))
 
 
-# ============================================================================
 # Disk cache of datasets
-# ============================================================================
 
 def _cache_path(params: dict) -> Path:
     key = hashlib.md5(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()
@@ -132,9 +130,7 @@ def _trim(folder: Path, pattern: str, limit_mb: int):
         pass
 
 
-# ============================================================================
 # Reading CDF files
-# ============================================================================
 
 TT2000_FILL = np.iinfo(np.int64).min
 
@@ -239,9 +235,7 @@ def _join(chunks: List[Tuple[np.ndarray, np.ndarray]]) -> Tuple[np.ndarray, np.n
     return times[keep], values[keep]
 
 
-# ============================================================================
 # CDAWeb: subsets cut by the server, which suits survey data (SDC survey files span whole days)
-# ============================================================================
 
 def _cdaweb_file(variables, start, end, url: str):
     fd, path = tempfile.mkstemp(suffix='.cdf')
@@ -273,9 +267,7 @@ def _load_via_cdaweb(dataset: str, variables, start, end):
     return _join(chunks)
 
 
-# ============================================================================
 # MMS SDC: original files, which suits burst data (one file for about 2.5 min)
-# ============================================================================
 
 _listings: Dict[str, tuple] = {}      # answers of the SDC, kept for a minute: one load asks the same several times
 
@@ -406,9 +398,7 @@ def export_sdc_files(specs: List[dict], trange: List[str]) -> Tuple[str, bytes]:
     return f"mms_{start:%Y%m%d_%H%M%S}_{len(paths)}_files.zip", buf.getvalue()
 
 
-# ============================================================================
 # Loading
-# ============================================================================
 
 _CDAWEB_RETRY_AFTER = 300  # seconds without CDAWeb after it could not be reached, instead of a timeout every time
 _cdaweb_down_until = 0.0
@@ -656,9 +646,7 @@ def load_products(products, trange: List[str], errors: Optional[list] = None) ->
     return out
 
 
-# ============================================================================
 # Uploaded files
-# ============================================================================
 
 def _cdf_times(cdf, var: str) -> np.ndarray:
     epoch = np.asarray(cdf.varget(var))
@@ -739,9 +727,7 @@ def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
         os.unlink(path)
 
 
-# ============================================================================
 # Mission events (burst segments, survey regions, mode changes)
-# ============================================================================
 
 SDC_EVENTS = "https://lasp.colorado.edu/mms/sdc/public/service/latis/mms_events_view.csv"
 
@@ -780,7 +766,7 @@ def burst_intervals(events: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out, columns=['start', 'end', 'segments', 'comment'])
 
 
-# --- OMNI solar wind (CDAWeb) -----------------------------------------------
+# OMNI solar wind (CDAWeb)
 
 CDAWEB_REST = "https://cdaweb.gsfc.nasa.gov/WS/cdasr/1/dataviews/sp_phys/datasets"
 # 1-min OMNI, time-shifted to the bow shock nose (King and Papitashvili 2005)

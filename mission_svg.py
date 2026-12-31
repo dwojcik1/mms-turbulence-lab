@@ -6,7 +6,7 @@ and follow the app's colors.
 import numpy as np
 
 INK = "#ededed"
-MUTED = "#85858b"
+MUTED = "#919197"
 LINE = "rgba(237,237,237,0.28)"
 ACCENT = "#8aaef5"
 ACCENT_2 = "#f0b264"
@@ -50,7 +50,7 @@ def orbit_svg() -> str:
     p2 = _orbit(25, 1.2, sunward=False)
     mp = _boundary(10, 0.58)
     bs = _boundary(13.5, 0.9)
-    l1x, l1y = _pt(9.5, -5.6)
+    l1x, l1y = _pt(5.0, -6.6)
     l2x, l2y = _pt(-14.0, -7.4)
     return f"""
 <svg viewBox="0 0 {W} {H}" role="img" aria-label="MMS orbit phases in the ecliptic plane" class="mission-svg">
@@ -60,14 +60,14 @@ def orbit_svg() -> str:
   <path d="{p2}" fill="none" stroke="{ACCENT_2}" stroke-width="1.6"/>
   <circle cx="{EARTH_X}" cy="{EARTH_Y}" r="{SCALE * 1.0:.1f}" fill="#3b5b8f"/>
   <path d="M{EARTH_X:.1f},{EARTH_Y - SCALE:.1f} A{SCALE:.1f},{SCALE:.1f} 0 0 1 {EARTH_X:.1f},{EARTH_Y + SCALE:.1f} Z" fill="#1c2433"/>
-  <path d="M30,16 l-18,0 m0,0 l4,-3 m-4,3 l4,3" stroke="{MUTED}" stroke-width="1" fill="none"/>
-  <text x="34" y="19.5" fill="{MUTED}" font-size="10">to the Sun</text>
+  <path d="M288,16 l-18,0 m0,0 l4,-3 m-4,3 l4,3" stroke="{MUTED}" stroke-width="1" fill="none"/>
+  <text x="293" y="19.5" fill="{MUTED}" font-size="10">to the Sun</text>
   <text x="{l1x:.1f}" y="{l1y:.1f}" fill="{ACCENT}" font-size="10.5">Phase 1, dayside</text>
   <text x="{l1x:.1f}" y="{l1y + 13:.1f}" fill="{MUTED}" font-size="10">apogee 12 R<tspan baseline-shift="sub" font-size="7">E</tspan></text>
   <text x="{l2x:.1f}" y="{l2y:.1f}" fill="{ACCENT_2}" font-size="10.5">Phase 2, magnetotail</text>
   <text x="{l2x:.1f}" y="{l2y + 13:.1f}" fill="{MUTED}" font-size="10">apogee 25 R<tspan baseline-shift="sub" font-size="7">E</tspan></text>
-  <text x="{_pt(4, 12.2)[0]:.1f}" y="{_pt(4, 12.2)[1]:.1f}" fill="{MUTED}" font-size="9.5">magnetopause</text>
-  <text x="{_pt(12.6, -10.5)[0]:.1f}" y="{_pt(12.6, -10.5)[1]:.1f}" fill="{MUTED}" font-size="9.5">bow shock</text>
+  <text x="{_pt(1.4, 11.6)[0]:.1f}" y="{_pt(1.4, 11.6)[1]:.1f}" fill="{MUTED}" font-size="9.5">magnetopause</text>
+  <text x="{_pt(10.4, -13.4)[0]:.1f}" y="{_pt(10.4, -13.4)[1]:.1f}" fill="{MUTED}" font-size="9.5" text-anchor="end">bow shock</text>
 </svg>"""
 
 
@@ -83,12 +83,12 @@ def formation_svg() -> str:
         f'<line x1="{v[a][0]}" y1="{v[a][1]}" x2="{v[b][0]}" y2="{v[b][1]}" stroke="{LINE}" stroke-width="1" stroke-dasharray="3 4"/>'
         for a, b in back
     )
-    offsets = {1: (0, -12, "middle"), 2: (-12, 4, "end"), 3: (12, 4, "start"), 4: (12, -6, "start")}
+    offsets = {1: (0, -12, "middle"), 2: (-12, 4, "end"), 3: (12, 4, "start"), 4: (0, 19, "middle")}
     craft = ""
     for k, (x, y) in v.items():
         dx, dy, anchor = offsets[k]
         craft += (
-            f'<rect x="{x - 6}" y="{y - 4}" width="12" height="8" rx="2" fill="#19191b" stroke="{ACCENT}" stroke-width="1.4"/>'
+            f'<rect x="{x - 6}" y="{y - 4}" width="12" height="8" rx="2" fill="#141415" stroke="{ACCENT}" stroke-width="1.4"/>'
             f'<text x="{x + dx}" y="{y + dy}" fill="{INK}" font-size="10.5" text-anchor="{anchor}">MMS {k}</text>'
         )
     return f"""

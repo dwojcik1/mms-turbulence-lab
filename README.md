@@ -1,6 +1,6 @@
 # MMS Turbulence Lab
 
-Load field and particle data from NASA's Magnetospheric Multiscale (MMS) mission on one or all four spacecraft and study them in the browser: event overviews, the upstream solar wind and the region of the interval, plasma parameters, power and wavelet spectra with spectral ranges classified by plasma scale, PDFs, turbulence intensity, structure functions, scale-dependent kurtosis, phase coherence, the energy cascade rate and PVI.
+Turbulence diagnostics for data of NASA's Magnetospheric Multiscale (MMS) mission, in the browser. Choose an instrument and an interval on one or all four spacecraft; the app loads the data from the MMS Science Data Center or NASA CDAWeb and computes spectra, increment statistics, the energy cascade rate and the plasma context.
 
 Live app: https://mms-turbulence-lab.streamlit.app
 
@@ -44,7 +44,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 
 **Several plots:** every analysis page can put more plots, each with its own dataset, variable and settings, one under another in one figure.
 
-**Figures:** the box under every figure sets axis limits and scales, marks, size (page, square, one or two journal columns), font, ticks, line width, panel letters and one of 16 color palettes, four of them for color vision deficiencies. The camera button saves PNG, JPEG, SVG or PDF; SVG and PDF are vector files, the PDF with embedded fonts. The camera button saves PNG or JPEG at 600 dpi, or SVG.
+**Figures:** the box under every figure sets axis limits and scales, marks, size (page, square, one or two journal columns), font, ticks, line width, panel letters and one of 16 color palettes, four of them for color vision deficiencies. The camera button saves PNG or JPEG at 600 dpi, or SVG or PDF as vector files, the PDF with embedded fonts.
 
 **Export** data to CSV, text, CDF (ISTP) or netCDF-4, or the original CDF files. **Shareable links:** the address holds the spacecraft, products, interval and page, so a copied link or a reload reopens the same view. A link longer than 3 days fills in the form and waits for you to load it. **Orbit plots** of the four spacecraft in GSE, GSM, SM or GEO.
 
@@ -87,7 +87,6 @@ Python 3.14 needs numpy 2.3 or newer (pinned in `requirements.txt`).
 | `styles.py` | Theme |
 | `mission_svg.py` | Diagrams in the mission dialog |
 | `static/pdf/` | Saves figures as PDF in the browser: script, jsPDF, svg2pdf.js and fonts (`LICENSES.txt`) |
-| `docs/project_summary.md` | Methods, data sources and references in detail |
 
 ## How to cite
 
