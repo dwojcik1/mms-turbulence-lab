@@ -8,7 +8,7 @@ Live app: https://mms-turbulence-lab.streamlit.app
 
 **Data**
 
-- **Loads MMS level 2 data** (FSM: level 3) straight from the MMS Science Data Center at LASP, with NASA CDAWeb as a second source for survey data. The newest public data date is read from the SDC, so the date range is always current.
+- **Loads MMS level 2 data** (FSM: level 3) from the MMS Science Data Center (SDC) at LASP and NASA CDAWeb. Burst data and positions come from the SDC, survey data from CDAWeb, which cuts out the interval; where both hold the data, each replaces the other if it cannot be reached. The newest public data date is read from the SDC, so the date range is always current.
 - **Instruments:** FGM, SCM, FSM, EDP, EDI, FPI, HPCA, FEEPS, EIS and MEC, on one or all four spacecraft. Data rates, datatypes and variables follow the PySPEDAS MMS load routines, restricted to what the SDC publishes (see `catalog.py`).
 - **Several products at once:** build a load list (for example FGM, FPI ions and FEEPS) for one interval.
 - **Data availability:** a day timeline of the chosen instrument's files at every data rate, the burst intervals with the scientist-in-the-loop comments, and the survey modes. Pick a burst interval to fill it in.
@@ -96,6 +96,10 @@ See `CITATION.cff`, or "How to Cite This App" at the bottom of the first page.
 ## Author
 
 Dariusz A. Wójcik, https://dwojcik1.github.io
+
+## License
+
+Open source under the [Apache License 2.0](LICENSE). The files of other projects in `static/pdf/` keep their own licenses.
 
 ## Acknowledgements
 

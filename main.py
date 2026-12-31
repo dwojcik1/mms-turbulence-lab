@@ -647,7 +647,8 @@ APP_LEDE = (
     "spacecraft and study them in one place: event overviews, the upstream solar wind and the region of the "
     "interval, plasma parameters, power and wavelet spectra with spectral ranges classified by plasma scale, PDFs, "
     "turbulence intensity, structure functions, scale-dependent kurtosis, phase coherence, the energy cascade rate and "
-    "PVI. Any plots can be put one under another. Data come straight from the MMS Science Data Center."
+    "PVI. Any plots can be put one under another. The data come from the MMS Science Data "
+    "Center and NASA CDAWeb."
 )
 
 # Published events with burst data, as starting points
@@ -1203,7 +1204,7 @@ def _render_citation():
         st.code(f"Wójcik, D. A. ({year}). {APP_NAME} [Computer software]. {link}", language=None, wrap_lines=True)
         st.caption("Sentence for the acknowledgements, methods or data availability section")
         st.code(f"Figures and analysis were made with the {APP_NAME} (Wójcik, {year}; {link}), which reads the data "
-                "from the MMS Science Data Center.", language=None, wrap_lines=True)
+                "from the MMS Science Data Center and NASA CDAWeb.", language=None, wrap_lines=True)
         st.caption("BibTeX")
         st.code(f"@software{{wojcik_mms_turbulence_lab,\n  author  = {{W{{\\'o}}jcik, Dariusz A.}},\n"
                 f"  title   = {{{APP_NAME}}},\n  year    = {{{year}}},\n{field}  url     = {{{APP_URL}}},\n"

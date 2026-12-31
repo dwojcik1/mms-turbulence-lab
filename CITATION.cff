@@ -9,6 +9,7 @@ authors:
     website: "https://dwojcik1.github.io"
 url: "https://mms-turbulence-lab.streamlit.app"
 repository-code: "https://github.com/dwojcik1/mms-turbulence-lab"
+license: Apache-2.0
 keywords:
   - space physics
   - plasma turbulence
