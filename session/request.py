@@ -12,6 +12,7 @@ from errors import DataError
 MISSION_START = date(2015, 9, 1)   # first day of public science data
 TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
 _LINK_FMT = '%Y-%m-%dT%H:%M:%S'
+_LINK_HINT = "Copy the link again from Share Link in the sidebar, or choose the data in the form."
 
 
 # The request lives in the address, so a link or a reload reopens the same products, spacecraft, interval
@@ -40,26 +41,27 @@ def request_from_link():
         return None
     probe = qp.get('sc')
     if probe not in ('1', '2', '3', '4', 'all'):
-        raise DataError(f"unknown spacecraft '{probe}'")
+        raise DataError(f"unknown spacecraft '{probe}'", _LINK_HINT)
     times = []
     for k in ('t0', 't1'):
         try:
             times.append(datetime.strptime(qp.get(k), _LINK_FMT))
         except ValueError:
-            raise DataError(f"'{qp.get(k)}' is not a time like 2015-10-16T13:05:30") from None
+            raise DataError(f"'{qp.get(k)}' is not a time like 2015-10-16T13:05:30", _LINK_HINT) from None
     t0, t1 = times
     if not t0 < t1:
-        raise DataError("the interval ends before it starts")
+        raise DataError("the interval ends before it starts", _LINK_HINT)
     if t0.date() < MISSION_START or t1.date() > date.today():
-        raise DataError(f"the interval must lie between {MISSION_START}, when the MMS data begin, and today")
+        raise DataError(f"the interval must lie between {MISSION_START}, when the MMS data begin, and today",
+                        _LINK_HINT)
     specs = []
     for item in qp.get_all('p'):
         parts = item.split(',')
         if len(parts) != len(_SPEC_FIELDS):
-            raise DataError(f"cannot read the product '{item}'")
+            raise DataError(f"cannot read the product '{item}'", _LINK_HINT)
         spec = dict(zip(_SPEC_FIELDS, parts))
         if not _spec_ok(spec):
-            raise DataError(f"unknown product '{item}'")
+            raise DataError(f"unknown product '{item}'", _LINK_HINT)
         if spec not in specs:
             specs.append(spec)
     return {'specs': specs, 'probe': probe, 'trange': [t0.strftime(TIME_FORMAT), t1.strftime(TIME_FORMAT)]}

@@ -6,9 +6,10 @@ import streamlit as st
 
 import figure_settings
 from catalog import craft
-from errors import LOAD_ERRORS
+from errors import LOAD_ERRORS, explained
 from session.plasma import plasma_params
 from ui.datasets import button_name
+from ui.messages import show_problem
 from ui.plot_state import current, plot_suffix, widget_key
 
 
@@ -105,7 +106,7 @@ def compute_plasma_button(info, key: str, label: str = "Compute Plasma Parameter
                 plasma_params(info, compute=True)
             st.rerun()
         except LOAD_ERRORS as e:
-            st.error(str(e))
+            show_problem("The plasma parameters were not computed", explained(e))
 
 
 def server_only(info) -> bool:

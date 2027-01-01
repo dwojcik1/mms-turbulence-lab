@@ -5,13 +5,14 @@ Event Overview.
 import streamlit as st
 
 from catalog import craft, resolve
-from errors import LOAD_ERRORS
+from errors import LOAD_ERRORS, explained, NoData
 from session.loading import has_values
 from session.plasma import scalar_temperature
 from session.timing import timed
 from ui.controls import control_row, server_only
 from ui.datasets import interval_title, title_span
 from ui.drawing import DRAWN_POINTS, spectrogram_panel, subsample
+from ui.messages import show_problem
 from ui.plot_state import current, details_area, plot_suffix, show_figure, show_notes, widget_key
 
 _OVERVIEW_PANELS = ["Magnetic Field B", "Electric Field E", "Density", "Ion Velocity", "Electron Velocity",
@@ -45,9 +46,9 @@ def _overview_data(probe: str, burst: bool, trange: tuple, panels: tuple):
         failed = []
         try:
             value = _overview_loader(name, probe, burst, list(trange), failed)
-            return (value, failed) if any(has_values(d) for d in value.values()) else (None, ["no valid values in this interval"])
+            return (value, failed) if any(has_values(d) for d in value.values()) else (None, [NoData("no valid values in this interval")])
         except LOAD_ERRORS as e:
-            return None, [str(e)]
+            return None, [explained(e)]
     new = [name for name in panels if name not in store]
     store.update(zip(new, in_parallel(load, new)))
     out, errors = {}, []
@@ -55,7 +56,7 @@ def _overview_data(probe: str, burst: bool, trange: tuple, panels: tuple):
         value, failed = store[name]
         if value is not None:
             out[name] = value
-        errors += [f"{name}: {e}" for e in failed]
+        errors += [e.about(name) for e in failed]
     return out, errors
 
 
@@ -111,9 +112,8 @@ def render_overview(datasets: dict, info: dict):
                                                     for c, color in zip(cols, COMPONENT_COLORS)],
                         'ytitle': f"{letter}{f'<sub>{species}</sub>' if species else ''} GSE<br>"
                                   f"[{ {'B': 'nT', 'E': 'mV/m', 'V': 'km/s'}[letter]}]"})
-    for e in errors:
-        st.warning(f"Not loaded: {e}")
     if errors:
+        show_problem("Some panels are missing", errors, st.warning)
         st.button("Try Again", key="ov_again" + plot_suffix(), on_click=_retry_overview, help="Load the missing panels once more")
     if not out:
         return

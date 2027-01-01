@@ -6,11 +6,12 @@ import numpy as np
 import streamlit as st
 
 from catalog import craft, resolve
-from errors import LOAD_ERRORS
+from errors import LOAD_ERRORS, explained
 from physics import R_E_KM as R_E
 from session.request import TIME_FORMAT, interval_text
 from ui.drawing import earth_image
 from ui.form_parts import latest_public_date, newest, step_heading, time_range_inputs
+from ui.messages import show_problem
 from ui.plot_state import show_figure
 
 
@@ -39,7 +40,7 @@ def render_orbit_form():
     st.caption("One orbit takes about one day in the first mission phase and about three days since 2017. Up to 31 days."
                + (f" Ephemeris (MEC) available to {latest}." if latest else ""))
     if days <= 0:
-        st.error("The end must be after the start")
+        st.error("The end must be after the start. Change one of the two.")
     elif days > 31:
         st.warning(f"The interval is {days:.0f} days long. Choose at most 31 days.")
     if not probes:
@@ -62,7 +63,7 @@ def render_orbit_form():
             with st.spinner(f"Loading the ephemeris of {craft(p)}"):
                 df = load_products(resolve('mec', p, 'srvy', 'epht89q', 'Position', '', crd), list(trange))['MEC']
         except LOAD_ERRORS as e:
-            errors.append(f"{craft(p)}: {e}")
+            errors.append(explained(e, craft(p)))
             continue
         step = max(1, len(df) // 5000)
         xyz = df[['X', 'Y', 'Z']].to_numpy()[::step] / R_E
@@ -73,8 +74,8 @@ def render_orbit_form():
                                                + "</extra>"))
         fig.add_trace(go.Scatter(x=[xyz[-1, h]], y=[xyz[-1, v]], mode='markers', showlegend=False, hoverinfo='skip',
                                  marker=dict(color=PROBE_COLORS[p], size=8)))
-    for e in errors:
-        st.warning(f"Not loaded: {e}")
+    if errors:
+        show_problem("Not every orbit was loaded", errors, st.warning)
     if len(errors) == len(probes_):
         return
     if earth := earth_image():

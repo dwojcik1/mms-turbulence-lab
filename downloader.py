@@ -31,7 +31,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from errors import LOAD_ERRORS, DataError
+from errors import LOAD_ERRORS, DamagedFile, DataError, NoData, Unreachable, combined, explained
 
 CACHE_DIR = Path(os.environ.get('MMS_CACHE_DIR', '.cache/mms_data'))
 CACHE_MAX_AGE_DAYS = int(os.environ.get('MMS_CACHE_MAX_AGE_DAYS', '30'))
@@ -169,7 +169,7 @@ def _epoch_to_datetime64(epoch) -> np.ndarray:
 
 
 @contextmanager
-def _reading(path):
+def _reading(path, hint: str = ''):
     """Report a CDF that cannot be read as a DataError, with the cause in the log. cdflib has no error class of its
     own: where the file is damaged decides whether it raises a KeyError, a UnicodeDecodeError, a zlib.error, ..."""
     try:
@@ -178,7 +178,7 @@ def _reading(path):
         raise
     except Exception as e:
         log.exception("Cannot read %s", path)
-        raise DataError(f"a CDF file could not be read ({type(e).__name__})") from e
+        raise DamagedFile(f"a data file is damaged or not a CDF file ({type(e).__name__})", hint) from e
 
 
 def _find_epoch_var(cdf, zvars: List[str], data_var: str) -> Optional[str]:
@@ -213,8 +213,9 @@ def _extract_cdf(path, variables: List[str], start: datetime, end: datetime):
     with _reading(path):
         cdf = cdflib.CDF(str(path))
         zvars = list(cdf.cdf_info().zVariables)
-        if not set(variables) <= set(zvars):       # exact names: a loose match could load the wrong variable
-            return None
+        if missing := set(variables) - set(zvars):       # exact names: a loose match could load the wrong variable
+            raise NoData(f"the file does not hold {', '.join(sorted(missing))}",
+                         "Choose another quantity or coordinate system, or another time: older files hold fewer variables.")
         epoch = cdf.varget(_find_epoch_var(cdf, zvars, variables[0]))
         if epoch is None or not len(epoch):
             return None
@@ -278,19 +279,43 @@ def _load_via_cdaweb(dataset: str, variables, start, end):
             status, result = CdasWs(timeout=HTTP_TIMEOUT).get_data_file(dataset, variables, start, end,
                                                                         progressCallback=busy)
     except ParseError as e:
-        raise DataError("the answer could not be read, try again in a minute") from e
+        raise Unreachable("the answer could not be read") from e
     if status == 204:
-        raise DataError("too busy, try again in a minute")
+        raise Unreachable("the server is too busy")
     files = [d['Name'] for d in (result or {}).get('FileDescription', []) if d.get('Name')]
+    if status >= 500:
+        raise Unreachable(f"the server answered with error {status}")
     if not files:
-        raise DataError(f"no {dataset} files for this range (HTTP {status})")
+        raise NoData("no data in this interval")
     chunks = [c for c in in_parallel(partial(_cdaweb_file, variables, start, end), files) if c]
     if not chunks:
-        raise DataError(f"{dataset} files hold no data in this range")
+        raise NoData("no samples in this interval")
     return _join(chunks)
 
 
 # MMS SDC: original files, which suits burst data (one file for about 2.5 min)
+
+_SDC_RETRY_AFTER = 60      # seconds: the form asks the SDC at every click, and each time would wait for a timeout
+_sdc_down_until = 0.0
+
+
+def sdc_is_down() -> bool:
+    """Whether the SDC did not answer a moment ago."""
+    return time.monotonic() < _sdc_down_until
+
+
+def _ask_sdc(url: str, **kwargs) -> requests.Response:
+    global _sdc_down_until
+    if sdc_is_down():
+        raise Unreachable("the MMS Science Data Center did not answer a moment ago")
+    try:
+        response = _session().get(url, timeout=(5, 30), **kwargs)
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+        _sdc_down_until = time.monotonic() + _SDC_RETRY_AFTER
+        raise
+    response.raise_for_status()
+    return response
+
 
 _listings: Dict[str, tuple] = {}      # answers of the SDC, kept for a minute: one load asks the same several times
 
@@ -304,8 +329,7 @@ def _sdc_query(what: str, spec: dict, start: str, end: str) -> requests.Response
     key = f"{what} {params}"
     asked, response = _listings.get(key, (0.0, None))
     if time.monotonic() - asked > 60 or response is None:
-        response = _session().get(f"{SDC_API}/{what}/science", params=params, timeout=(5, 30))
-        response.raise_for_status()
+        response = _ask_sdc(f"{SDC_API}/{what}/science", params=params)
         if len(_listings) > 200:
             _listings.clear()
         _listings[key] = (time.monotonic(), response)
@@ -365,20 +389,23 @@ def _sdc_chunks(spec: dict, start: datetime, end: datetime, read) -> list:
     """What read(path) returns for every file of the interval. Downloads run in parallel, files are read in turn."""
     files = sdc_files(spec, start, end)
     if not files:
-        raise DataError("no files in this interval")
-    paths, chunks = in_parallel(_sdc_fetch, files), []
+        raise NoData("no files in this interval")
+    paths, chunks, nothing = in_parallel(_sdc_fetch, files), [], NoData("no samples in this interval")
     for path in paths:
         try:
             with _parsing:
                 chunk = read(path)
-        except DataError:
-            path.unlink(missing_ok=True)       # damaged: download it again next time
+        except DamagedFile:
+            path.unlink(missing_ok=True)       # downloaded again next time
             raise
+        except NoData as e:                    # a file without this variable: the others may have it
+            nothing = e
+            continue
         if chunk:
             chunks.append(chunk)
     _trim(SDC_FILE_DIR, '*.cdf', SDC_FILE_CACHE_MB)
     if not chunks:
-        raise DataError("no samples in this interval")
+        raise nothing
     return chunks
 
 
@@ -414,7 +441,7 @@ def export_sdc_files(specs: List[dict], trange: List[str]) -> Tuple[str, bytes]:
     start, end = (datetime.strptime(t, _FMT) for t in trange)
     files = {f[0]: f for spec in specs for f in sdc_files(spec, start, end)}
     if not files:
-        raise DataError("no SDC files for this interval")
+        raise NoData("the SDC has no files for this interval")
     paths = in_parallel(_sdc_fetch, files.values())
     if len(paths) == 1:
         return paths[0].name, paths[0].read_bytes()
@@ -442,18 +469,17 @@ def _load_variables(dataset: Optional[str], spec: dict, variables: List[str], st
     errors = []
     for name, load in sources:
         if name == 'CDAWeb' and time.monotonic() < _cdaweb_down_until:
-            errors.append("CDAWeb: could not be reached a moment ago, skipped")
+            errors.append(Unreachable("CDAWeb: could not be reached a moment ago, and is asked again 5 minutes later"))
             continue
         try:
             return (*load(), name)
         except LOAD_ERRORS as e:
-            reason = str(e)
-            if isinstance(e, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
-                reason = "could not be reached"
-                if name == 'CDAWeb':
-                    _cdaweb_down_until = time.monotonic() + _CDAWEB_RETRY_AFTER
-            errors.append(f"{name}: {reason}")
-    raise DataError("; ".join(errors))
+            if name == 'CDAWeb' and isinstance(e, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
+                _cdaweb_down_until = time.monotonic() + _CDAWEB_RETRY_AFTER
+            errors.append(explained(e, name))
+    if len(errors) > 1 and all(isinstance(e, NoData) for e in errors):
+        raise NoData("neither the MMS SDC nor CDAWeb has data in this interval")
+    raise combined(errors)
 
 
 def _fgm_cache(trange, probe: str, rate: str, coord: str) -> Path:
@@ -479,7 +505,8 @@ def _to_lmn(gsm: pd.DataFrame) -> pd.DataFrame:
     try:
         _, axes = np.linalg.eigh(np.cov(v[np.all(np.isfinite(v), axis=1)], rowvar=False))      # rising variance
     except np.linalg.LinAlgError as e:
-        raise DataError(f"minimum variance analysis for LMN failed: {e}") from e
+        raise DataError("the field of this interval does not define an LMN frame", "Choose GSE or GSM coordinates, or a longer "
+                        "interval.") from e
     n, m, l_ = axes.T
     if np.dot(np.cross(l_, m), n) < 0:
         n = -n
@@ -496,7 +523,7 @@ def _download_fgm(trange: List[str], probe: str, rate: str, coord: str) -> pd.Da
     try:
         times, values, source = _load_variables(f"MMS{probe}_FGM_{rate.upper()}_L2", spec, [var], start, end)
     except DataError as e:
-        raise DataError(f"No FGM data for MMS {probe} ({rate}) in {trange[0]} to {trange[1]}. {e}") from e
+        raise e.about("FGM") from e
     df = pd.DataFrame(values, index=pd.DatetimeIndex(times, name='time'), columns=['Bx', 'By', 'Bz', 'Bt'][:values.shape[1]])
     if 'Bt' not in df:
         df['Bt'] = np.sqrt((df ** 2).sum(axis=1, skipna=False))
@@ -599,8 +626,8 @@ def _extract_spectrogram(path, spec: dict, start: datetime, end: datetime):
 def _load_spectrogram(sdc: dict, spec: dict, start: datetime, end: datetime):
     try:
         chunks = _sdc_chunks(sdc, start, end, lambda path: _extract_spectrogram(path, spec, start, end))
-    except DataError as e:
-        raise DataError(f"MMS SDC: {e}") from e
+    except LOAD_ERRORS as e:
+        raise explained(e, "MMS SDC") from e
     width = min(values.shape[1] for _, values, _ in chunks)
     times, values = _join([(t, v[:, :width]) for t, v, _ in chunks])
     return times, values, chunks[0][2][:width]
@@ -661,12 +688,12 @@ def load_products(products, trange: List[str], errors: Optional[list] = None) ->
         try:
             return load_product(product, trange)
         except LOAD_ERRORS as e:
-            return f"{product.key}: {e}"
+            return explained(e, product.key)
     loaded, errors = in_parallel(load, products), [] if errors is None else errors
-    errors += [x for x in loaded if isinstance(x, str)]
-    out = {p.key: x for p, x in zip(products, loaded) if not isinstance(x, str)}
+    errors += [x for x in loaded if isinstance(x, DataError)]
+    out = {p.key: x for p, x in zip(products, loaded) if not isinstance(x, DataError)}
     if not out:
-        raise DataError("; ".join(errors))
+        raise combined(errors)
     return out
 
 
@@ -694,7 +721,8 @@ def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
     try:
         with os.fdopen(fd, 'wb') as tmp:
             tmp.write(raw)
-        with _reading("the uploaded file"):
+        with _reading("the uploaded file", "Download the file again from where you got it, "
+                                            "and check that it opens in another program, such as Autoplot."):
             cdf = cdflib.CDF(path)
             info = cdf.cdf_info()
         names = list(info.zVariables) + list(info.rVariables)
@@ -747,7 +775,8 @@ def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
             df.attrs.update(kind=kind, label=v, unit=unit, instrument='CDF', rate='', probe='', level='', coord=coord)
             out[v] = df
         if not out:
-            raise DataError("no time series with one value or a 3-component vector per time")
+            raise NoData("the file has no time series with one value or a 3-component vector per time",
+                         "Choose another CDF file, or load the data from the SDC with the form.")
         return out
     finally:
         os.unlink(path)
@@ -767,8 +796,7 @@ def sdc_events(start: datetime, end: datetime) -> pd.DataFrame:
     """
     query = ("?start_time_utc,end_time_utc,event_type,sc_id,description"
              f"&start_time_utc>={start:%Y-%m-%dT%H:%M:%S}&start_time_utc<{end:%Y-%m-%dT%H:%M:%S}")
-    r = _session().get(SDC_EVENTS + query, timeout=(5, 30))
-    r.raise_for_status()
+    r = _ask_sdc(SDC_EVENTS + query)
     # Not clean CSV: a comment can hold commas, quotes and line breaks. A record starts with its two times
     time_ = r'(\d{4}-\d\d-\d\dT[\d:.]+)Z?'
     parts = re.split(rf'^{time_},{time_},([^,\n]*),([^,\n]*),?', r.text, flags=re.MULTILINE)[1:]
@@ -817,7 +845,7 @@ def _omni_day(day: datetime) -> Optional[pd.DataFrame]:
         if r.status_code != 404:
             r.raise_for_status()
     except requests.exceptions.RequestException as e:
-        raise DataError("the solar wind data (OMNI at CDAWeb) could not be reached, try again in a minute") from e
+        raise explained(e, "OMNI solar wind at CDAWeb") from e
     if r.status_code == 404:  # CDAWeb answers 404 for a range with no data
         return None
     files = [f['Name'] for f in r.json().get('FileDescription', []) if f.get('Name')]

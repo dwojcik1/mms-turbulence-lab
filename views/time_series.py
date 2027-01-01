@@ -5,11 +5,12 @@ Time Series.
 import streamlit as st
 
 from catalog import craft, crafts
-from errors import LOAD_ERRORS
+from errors import LOAD_ERRORS, explained
 from session.positions import formation_geometry
 from ui.controls import control_row, page_head
 from ui.datasets import column_symbol, coord_of, dataset_line, interval_title, title_span, valid_datasets
 from ui.drawing import DRAWN_POINTS, panel_title, spectrogram_panel, subsampled
+from ui.messages import show_problem
 from ui.plot_pages import PAGE_TITLES
 from ui.plot_state import show_figure, show_notes, widget_key
 from ui.text import table_html
@@ -118,7 +119,7 @@ def _render_formation(trange: tuple):
         with st.spinner("Loading the positions of the four spacecraft"):
             geo, center = formation_geometry(trange)
     except LOAD_ERRORS as e:
-        st.caption(f"The shape of the formation is not available for this interval ({e})")
+        show_problem("The shape of the formation is not available", explained(e), st.warning)
         return
     med = geo.median()
     c1, c2 = st.columns(2, gap="large")

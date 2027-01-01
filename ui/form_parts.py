@@ -49,7 +49,12 @@ def step_heading(number: int, title: str):
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def latest_public_date(spec: dict):
-    """Newest public file date of a product (asked hourly)."""
+def _latest_public_date(spec: dict):
     from downloader import sdc_latest_date
-    return or_none(sdc_latest_date, spec)
+    return sdc_latest_date(spec)
+
+
+def latest_public_date(spec: dict):
+    """Newest public file date of a product (asked hourly), or None. Here and elsewhere only the inner function is
+    cached: it raises an error when the SDC does not answer, and Streamlit keeps no errors."""
+    return or_none(_latest_public_date, spec)

@@ -9,7 +9,7 @@ import streamlit as st
 
 import figure_settings
 from catalog import INSTRUMENTS, RATE_WORDS, craft, resolve
-from errors import DataError, LOAD_ERRORS
+from errors import LOAD_ERRORS, DataError, explained, NoData, problem_text
 from session.request import MISSION_START, TIME_FORMAT, go_to, probe_list, request_from_link, share_params, spec_label
 from session.timing import timed
 
@@ -26,7 +26,7 @@ def open_link():
     try:
         req = request_from_link()
     except DataError as e:
-        st.session_state['link_error'] = f"The link could not be read: {e}"
+        st.session_state['link_error'] = problem_text("The link could not be opened", e)
         return
     if not req:
         return
@@ -40,8 +40,8 @@ def open_link():
     with st.spinner("Loading the linked interval"):
         restore_request(req)
     if st.session_state.get('request') != req:
-        st.session_state['link_error'] = ("Could not load the linked interval: "
-                                          + (st.session_state.pop('sidebar_error', '') or 'no data'))
+        st.session_state['link_error'] = problem_text("The linked interval was not loaded",
+                                                      st.session_state.pop('sidebar_error', []))
 
 
 def sync_link():
@@ -80,7 +80,8 @@ def _load_spec(spec: dict, probe: str, trange: list, errors: list) -> dict:
         df.attrs.update(probe=probe, rate=spec['rate'], instrument=inst.short, level=inst.level, trange=tuple(trange),
                         species={'DIS': 'i', 'DES': 'e'}.get(k, k.partition(' ')[2] if inst.key == 'hpca' else ''))
         if not has_values(df):
-            errors.append(f"{k}: no {'counts' if df.attrs.get('kind') == 'spectrogram' else 'valid values'} in this interval")
+            errors.append(NoData(f"{k}: no {'counts' if df.attrs.get('kind') == 'spectrogram' else 'valid values'} in "
+                                 "this interval"))
             del datasets[k]
     return datasets
 
@@ -107,7 +108,7 @@ def _name_datasets(entries: list, with_label: bool, with_probe: bool) -> dict:
 
 
 def run_load(specs: list, probe_choice: str, trange: list, keep_settings: bool = False) -> list:
-    """Load every product on every chosen spacecraft into the session. Returns the errors."""
+    """Load every product on every chosen spacecraft into the session. Returns the errors, as DataErrors."""
     from downloader import in_parallel
     probes = probe_list(probe_choice)
     entries, got, errors = [], [], []
@@ -117,11 +118,11 @@ def run_load(specs: list, probe_choice: str, trange: list, keep_settings: bool =
         try:
             return _load_spec(*job, trange, failed), failed
         except LOAD_ERRORS as e:
-            return {}, [str(e)]
+            return {}, [explained(e)]
     jobs = [(sp, p) for sp in specs for p in probes]
     with timed("Download"):
         for (sp, p), (loaded, failed) in zip(jobs, in_parallel(load, jobs)):
-            errors += [f"{spec_label(sp)}{f', {craft(p)}' if len(probes) > 1 else ''}: {e}" for e in failed]
+            errors += [e.about(f"{spec_label(sp)}{f', {craft(p)}' if len(probes) > 1 else ''}") for e in failed]
             if not loaded:
                 continue
             entries += [(sp, p, k, df) for k, df in loaded.items()]
@@ -134,7 +135,7 @@ def run_load(specs: list, probe_choice: str, trange: list, keep_settings: bool =
             else:
                 ps.append(p)
     if not entries:
-        return errors or ["no data"]
+        return errors or [NoData("no data in this interval")]
     S = st.session_state
     S.data = _name_datasets(entries, with_label=len(specs) > 1, with_probe=len(probes) > 1)
     S.data_loaded, S.subsample_cache, S.load_warnings = True, {}, errors
@@ -168,13 +169,14 @@ def shift_request(direction: int):
     t0, t1 = (datetime.strptime(t, TIME_FORMAT) for t in req['trange'])
     d = (t1 - t0) * direction
     if (t0 + d).date() < MISSION_START or (t1 + d).date() > date.today():
-        st.session_state['sidebar_error'] = (f"it starts before the MMS data begin, {MISSION_START}" if direction < 0
-                                             else "it ends after today")
+        st.session_state['sidebar_error'] = [
+            DataError(f"it would start before the MMS data begin, {MISSION_START}", "This is the first interval of this length.")
+            if direction < 0 else DataError("it would end after today", "This is the last interval of this length so far.")]
         return
     new = [(t0 + d).strftime(TIME_FORMAT), (t1 + d).strftime(TIME_FORMAT)]
     errors = run_load(req['specs'], req['probe'], new, keep_settings=True)
     if st.session_state.get('request', {}).get('trange') != new:
-        st.session_state['sidebar_error'] = "; ".join(errors)
+        st.session_state['sidebar_error'] = errors
     else:
         set_form_time(new)
 
@@ -207,7 +209,7 @@ def restore_request(req: dict):
     _fill_form(req)
     errors = run_load(req['specs'], req['probe'], req['trange'])
     if st.session_state.get('request') != req:
-        st.session_state['sidebar_error'] = "; ".join(errors)
+        st.session_state['sidebar_error'] = errors
 
 
 def or_none(fn, *args):

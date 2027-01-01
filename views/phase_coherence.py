@@ -31,7 +31,7 @@ def render_phase_analysis(datasets: dict, info: dict):
     from plots import lab_style, auto_legend, gaussian_line, COMPONENT_COLORS
     lines = series_datasets(datasets)
     if not lines:
-        st.info("Needs a time series dataset")
+        st.info("Phase coherence needs a time series, such as B, E, V, density or temperature. Load one on the Load Data page.")
         return
     bar = control_row()
     key = pick_dataset(bar, list(lines), "phase_dataset")
@@ -80,7 +80,7 @@ def render_phase_analysis(datasets: dict, info: dict):
             if np.ptp(block[:, j]) > 0:
                 results[c] = _phase_coherence(np.ascontiguousarray(block[:, j]), max_lag, int(copies), _TRENDS[trend])
     if not results:
-        st.error("The chosen variables are constant in this interval")
+        st.error("The chosen variables have the same value in every sample, so they have no phases to compare. Choose others.")
         return
     names, plain = {c: column_symbol(df, c) for c in results}, {c: col_name(c) for c in results}
     comps = vector_components(df)

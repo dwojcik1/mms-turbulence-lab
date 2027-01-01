@@ -6,7 +6,7 @@ import numpy as np
 import streamlit as st
 
 from catalog import resolve
-from errors import DataError, LOAD_ERRORS
+from errors import LOAD_ERRORS, combined, explained, NoData
 
 FPI_RATES = {'fast': "fast survey", 'brst': "burst"}
 
@@ -26,7 +26,7 @@ def fpi_moments(probe: str, rate: str, trange: tuple):
     from downloader import in_parallel, load_products
     n, t, v = in_parallel(lambda products: load_products(products, list(trange)), _moment_products(probe, rate))
     if not {'DIS', 'DES'} <= set(n) or not {'DIS', 'DES'} <= set(t):
-        raise DataError("ion or electron moments missing")
+        raise NoData("ion or electron moments are missing")
     return {s: n[s]['N'] for s in n}, {s: scalar_temperature(t[s]) for s in t}, v['DIS']
 
 
@@ -40,14 +40,14 @@ def _plasma_inputs(probe: str, trange: tuple):
         try:
             n, t, v = fpi_moments(probe, rate, trange)
         except LOAD_ERRORS as e:
-            errors.append(f"{word}: {e}")
+            errors.append(explained(e, word))
             continue
         med = lambda x: float(np.nanmedian(x))
         return dict(b=med(fgm['Bt']), n_i=med(n['DIS']), n_e=med(n['DES']), t_i=med(t['DIS']), t_e=med(t['DES']),
                     v=med(v['Vt']), v_vec=np.nanmean(v[['Vx', 'Vy', 'Vz']].to_numpy(dtype=float), axis=0),
                     b_vec=np.nanmean(fgm[['Bx', 'By', 'Bz']].to_numpy(dtype=float), axis=0), rate=rate,
                     source=f"FGM survey and FPI {word} moments")
-    raise DataError("no FPI moments for this interval (" + "; ".join(errors) + ")")
+    raise combined(errors, "no FPI moments for this interval")
 
 
 def plasma_params(info, compute: bool = False):
@@ -67,12 +67,15 @@ def plasma_params(info, compute: bool = False):
 
 
 def mean_over(index, df) -> np.ndarray:
-    """Means of a faster series over the samples of a slower one (edges half-way between them)."""
+    """Means of a faster series over the samples of a slower one (edges half-way between them, and not beyond half a
+    cadence next to a gap)."""
     t = index.values.astype('datetime64[ns]').astype('int64')
     edges = np.concatenate([[t[0] - (t[1] - t[0]) / 2], (t[1:] + t[:-1]) / 2, [t[-1] + (t[-1] - t[-2]) / 2]])
-    slot = np.searchsorted(edges, df.index.values.astype('datetime64[ns]').astype('int64')) - 1
+    fast = df.index.values.astype('datetime64[ns]').astype('int64')
+    slot = np.searchsorted(edges, fast) - 1
     v = df.to_numpy(dtype=float)
     ok = (slot >= 0) & (slot < len(t)) & np.all(np.isfinite(v), axis=1)
+    ok &= np.abs(fast - t[np.clip(slot, 0, len(t) - 1)]) <= 0.75 * np.median(np.diff(t))
     count = np.bincount(slot[ok], minlength=len(t)).astype(float)
     with np.errstate(invalid='ignore', divide='ignore'):
         return np.column_stack([np.bincount(slot[ok], weights=v[ok, j], minlength=len(t))

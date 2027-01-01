@@ -6,7 +6,7 @@ import numpy as np
 import streamlit as st
 
 from catalog import resolve
-from errors import DataError
+from errors import NoData
 from physics import R_E_KM as R_E
 from session.loading import or_none
 from session.request import TIME_FORMAT
@@ -25,7 +25,7 @@ def formation_geometry(trange: tuple):
                     for df in pos], axis=1)
     ok = np.all(np.isfinite(arr), axis=(1, 2))
     if not ok.any():
-        raise DataError("no common MEC times")
+        raise NoData("the four spacecraft have no positions (MEC) at common times")
     return pd.DataFrame(tetrahedron_geometry(arr[ok]), index=idx[ok]), arr[ok].mean(axis=(0, 1)) / R_E
 
 
@@ -70,7 +70,7 @@ def region_result(probe, trange):
     sel = (gse.index >= t0 - pd.Timedelta(seconds=45)) & (gse.index <= t1 + pd.Timedelta(seconds=45))
     g, m = gse[sel], gsm.reindex(gse.index[sel], method='nearest', tolerance=pd.Timedelta(seconds=20))
     if g.empty:
-        raise DataError("no MEC positions in this interval")
+        raise NoData("no positions (MEC) in this interval")
     up = _upstream_at(omni, g.index)
     nominal = bool(up[['Pdyn', 'Bz_GSM']].isna().all().any())
     if nominal:

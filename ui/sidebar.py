@@ -4,11 +4,12 @@ The sidebar: the loaded request, neighboring intervals, links, export and colors
 
 import streamlit as st
 
-from errors import LOAD_ERRORS
+from errors import LOAD_ERRORS, explained
 from palettes import DEFAULT_PALETTE, PALETTE_HELP, PALETTE_NAMES, swatch_html
 from session.loading import restore_request, shift_request
 from session.positions import region_label
 from session.request import go_to, request_summary, share_link, share_params
+from ui.messages import show_problem
 from ui.mission_info import view_mission_modal
 from ui.text import duration_text
 
@@ -58,7 +59,7 @@ def _render_original_files():
             S["cdf_export"] = {"key": key, "name": name, "bytes": content}
             st.rerun()
         except LOAD_ERRORS as e:
-            st.error(f"Could not collect the files: {e}")
+            show_problem("The files were not collected", explained(e))
 
 
 def _render_color_choice():
@@ -95,9 +96,9 @@ def render_sidebar():
                             shift_request(direction)
                         st.rerun()
             if missing := S.get('load_warnings'):
-                st.warning("Not loaded: " + (missing[0] if len(missing) == 1 else "".join(f"\n- {m}" for m in missing)))
+                show_problem("Not everything was loaded", missing, st.warning)
             if err := S.pop('sidebar_error', None):
-                st.caption(f"Could not load that window: {err}")
+                show_problem("That window was not loaded", err, st.warning)
             c1, c2 = st.columns(2)
             if c1.button("New Request", width="stretch", help="Back to the data form, filled in with this request"):
                 go_to('load')

@@ -8,12 +8,13 @@ import numpy as np
 import streamlit as st
 
 from catalog import craft
-from errors import DataError, LOAD_ERRORS
+from errors import LOAD_ERRORS, TOO_SHORT, explained, NoData
 from session.plasma import FPI_RATES, fpi_moments, known_plasma, mean_over
 from session.positions import formation_geometry
 from ui.controls import compute_plasma_button, control_row, pick_context, server_only
 from ui.datasets import interval_title, title_span
 from ui.drawing import subsample
+from ui.messages import show_problem
 from ui.plot_state import details_area, plot_suffix, show_figure, show_notes, widget_key
 from ui.text import table_html
 
@@ -28,7 +29,7 @@ def _plasma_series(probe: str, trange: tuple, rate: str):
     n, t, v = fpi_moments(probe, rate, trange)
     index = n['DIS'].index
     if len(index) < 2:
-        raise DataError(f"fewer than two FPI {FPI_RATES[rate]} samples in this interval")
+        raise NoData(f"fewer than two FPI {FPI_RATES[rate]} samples in this interval", TOO_SHORT)
     b = mean_over(index, load_fgm(list(trange), probe, 'brst' if rate == 'brst' else 'srvy')[['Bx', 'By', 'Bz', 'Bt']])
     gap = 1.5 * pd.Series(index).diff().median()
 
@@ -91,11 +92,12 @@ def _render_plasma_series(info, params: dict, chosen: list, medians: bool, rate:
         with st.spinner("Computing the parameters at every ion sample"):
             frame, units, source = _plasma_series(probe, trange, rate)
     except LOAD_ERRORS as e:
-        st.error(str(e))
+        show_problem("The parameters were not computed against time", explained(e))
         return
     empty = [n for n in chosen if not np.isfinite(frame[n]).any()]
     for n in empty:
-        st.warning(f"{n}: no valid values in this interval")
+        st.warning(f"{n} is not plotted: the data it needs have no valid values in this interval. Try another interval"
+                   " or the other data rate.")
     shown = [n for n in chosen if n not in empty]
     if not shown:
         return
@@ -184,7 +186,7 @@ def _render_separation(trange: tuple, params: dict):
         with st.spinner("Loading the positions of the four spacecraft"):
             sep = float(formation_geometry(trange)[0]['mean_sep'].median())
     except LOAD_ERRORS as e:
-        st.caption(f"The separation is not available ({e})")
+        show_problem("The separation is not available", explained(e), st.warning)
         return
     names = ('Electron inertial length d_e', 'Electron gyroradius ρ_e', 'Ion inertial length d_i', 'Ion gyroradius ρ_i')
     c1, c2 = st.columns(2, gap="large")

@@ -9,6 +9,7 @@ from session.loading import or_none, run_load, set_form_time, spec_sdc
 from session.request import TIME_FORMAT, add_spec, go_to, probe_list, remove_spec, spec_label
 from ui.availability import render_availability
 from ui.form_parts import latest_public_date, newest, step_heading, time_range_inputs
+from ui.messages import show_problem
 from ui.text import duration_text, fmt_bytes, fmt_eta
 
 # Published events with burst data, as starting points
@@ -30,7 +31,7 @@ def _use_example():
 @st.cache_data(show_spinner=False, ttl=600)
 def _files_in_window(spec: dict, start, end):
     from downloader import sdc_files
-    return or_none(sdc_files, spec, start, end)
+    return sdc_files(spec, start, end)
 
 
 @st.cache_data(show_spinner=False, ttl=120)
@@ -38,12 +39,12 @@ def _estimate(specs: list, probe_choice: str, start, end):
     """What a load downloads: see downloader.download_estimate, and the number of subsets cut by CDAWeb."""
     from downloader import download_estimate
     sdc = [s for sp in specs for p in probe_list(probe_choice) for s in spec_sdc(sp, p)]
-    est = or_none(download_estimate, [s for s in sdc if not s['subset']], start, end)
-    return est and est | {'subsets': sum(s['subset'] for s in sdc)}
+    return download_estimate([s for s in sdc if not s['subset']], start, end) | {'subsets': sum(s['subset'] for s in sdc)}
 
 
 def render_nasa_download_form():
     """Three steps: instrument, product, time range. Options come from catalog.py."""
+    from downloader import sdc_is_down
     step_heading(1, "Instrument and Spacecraft")
     c_inst, c_probe = st.columns([3, 1])
     inst_key = c_inst.selectbox("Instrument", list(INSTRUMENTS), key="inst_key", format_func=lambda k: INSTRUMENTS[k].name)
@@ -119,17 +120,17 @@ def render_nasa_download_form():
     specs = extras + ([spec] if spec not in extras else [])
     plural = lambda n, word: f"{n} {word}{'s' if n != 1 else ''}"
     if end <= start:
-        st.error("The end must be after the start")
+        st.error("The end must be after the start. Change one of the two.")
     else:
         notes, warning = [f"Duration {duration_text(start, end)}"], ""
         if latest and f"{start:%Y-%m-%d}" > latest:
             notes.append(f"no public {inst.short} {rate.upper()} data after {latest} yet")
-        elif (files := _files_in_window(product, start, end)) == []:
+        elif (files := or_none(_files_in_window, product, start, end)) == []:
             notes.append("no files cover this window")
         elif files and rate == 'brst':
             times = ", ".join(t[11:16] for *_, t in files[:6]) + (" …" if len(files) > 6 else "")
             notes.append(f"{plural(len(files), 'burst segment')} in this window, starting {times}")
-        est = _estimate(specs, probe, start, end) or {'files': 0, 'subsets': 0}
+        est = or_none(_estimate, specs, probe, start, end) or {'files': 0, 'subsets': 0}
         if est['subsets'] and len(notes) == 1:       # nothing said that there are no data
             notes.append(f"{plural(est['subsets'], 'subset')} cut out by CDAWeb, usually a few seconds each")
         if est['files']:
@@ -145,6 +146,10 @@ def render_nasa_download_form():
         st.caption(", ".join(notes))
         if warning:
             st.warning(warning)
+        if sdc_is_down():
+            st.warning("The MMS Science Data Center does not answer, so the newest date, the files in this window and the "
+                       "download size are not shown. You can still try to load: survey data come from CDAWeb. Otherwise "
+                       "come back in a few minutes.")
     render_availability(start, end, ref_probe, inst_key, rate, datatype or 'dis-moms')
 
     label = f"Load {len(specs)} Products" if len(specs) > 1 else f"Load {inst.short} Data"
@@ -155,7 +160,7 @@ def render_nasa_download_form():
         if st.session_state.get('request') == {'specs': specs, 'probe': probe, 'trange': trange}:
             go_to('ts')
         else:
-            st.error("Download failed. " + "; ".join(errors))
+            show_problem("The data were not loaded", errors)
             if rate == 'brst':
                 st.caption("Burst data exist only for selected intervals. The burst intervals for this "
                            "day are listed under the time range.")

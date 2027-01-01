@@ -24,7 +24,7 @@ def render_sf_analysis(datasets: dict, info: dict):
     from plots import lab_style, auto_legend, gaussian_line, RANGE_COLORS, COMPONENT_COLORS
     lines = series_datasets(datasets)
     if not lines:
-        st.info("Needs a time series dataset")
+        st.info("Structure functions need a time series, such as B, E, V, density or temperature. Load one on the Load Data page.")
         return
     bar = control_row()
     key = pick_dataset(bar, list(lines), "sf_dataset")

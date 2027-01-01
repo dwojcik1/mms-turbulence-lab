@@ -6,11 +6,12 @@ import numpy as np
 import streamlit as st
 
 from catalog import craft, resolve
-from errors import DataError, LOAD_ERRORS
+from errors import LOAD_ERRORS, TOO_SHORT, combined, explained, NoData
 from session.plasma import FPI_RATES, mean_over, scalar_temperature
 from ui.controls import control_row, lag_range, number_box, pick_context, server_only
 from ui.datasets import interval_title
 from ui.drawing import on_uniform_grid
+from ui.messages import show_problem
 from ui.plot_state import details_area, plot_suffix, show_figure, show_notes, widget_key
 from ui.text import period_text, table_html
 
@@ -28,10 +29,10 @@ def _cascade_inputs(probe: str, trange: tuple):
             v, n, t = (load_products(resolve('fpi', probe, rate, 'dis-moms', q, '', 'gse'), list(trange))['DIS']
                        for q in ('Bulk velocity', 'Number density', 'Temperature'))
             if len(v) < 50:
-                raise DataError(f"only {len(v)} samples")
+                raise NoData(f"only {len(v)} samples, and the law needs at least 50", TOO_SHORT)
             fgm = load_fgm(list(trange), probe, 'brst' if rate == 'brst' else 'srvy')
         except LOAD_ERRORS as e:
-            errors.append(f"{FPI_RATES[rate]}: {e}")
+            errors.append(explained(e, FPI_RATES[rate]))
             continue
         return dict(t=v.index.values.astype('datetime64[ns]').astype('int64'), v=v[['Vx', 'Vy', 'Vz']].to_numpy(dtype=float),
                     b=mean_over(v.index, fgm[['Bx', 'By', 'Bz']]),
@@ -39,7 +40,7 @@ def _cascade_inputs(probe: str, trange: tuple):
                     t_i=float(np.nanmedian(scalar_temperature(t))),
                     source=f"FPI ion {FPI_RATES[rate]} moments and FGM {'burst' if rate == 'brst' else 'survey'}, field "
                            "averaged over each FPI sample")
-    raise DataError("no FPI ion moments for this interval (" + "; ".join(errors) + ")")
+    raise combined(errors, "no usable FPI ion moments for this interval")
 
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=16)
@@ -85,7 +86,7 @@ def render_cascade_analysis(datasets: dict, info: dict):
                     store[key] = _cascade_inputs(probe, tuple(trange))
                 st.rerun()
             except LOAD_ERRORS as e:
-                st.error(str(e))
+                show_problem("The cascade rate was not computed", explained(e))
         return
     inp = store[key]
     df = pd.DataFrame(np.column_stack([inp['v'], inp['b'], inp['n']]), index=pd.to_datetime(inp['t']),

@@ -14,6 +14,7 @@ from session.timing import timed
 from ui.controls import compute_plasma_button, control_row, number_box, options_button, pick_dataset, pick_variable
 from ui.datasets import (coord_of, dataset_info, dataset_line, interval_title, is_position, psd_unit, source_name,
                          title_span, valid_datasets, var_label, variable_order, vector_components)
+from ui.messages import show_problem
 from ui.plot_pages import beside_figure
 from ui.plot_state import current, details_area, plot_suffix, show_figure, show_notes, widget_key
 from ui.text import table_html
@@ -107,7 +108,7 @@ def _manual_ranges(place, f, p, lo: float, hi: float, name: str) -> list:
         if a < b:
             out.append((a, b))
         else:
-            st.error(f"Range {i + 1}: the first frequency must be below the second")
+            st.error(f"Range {i + 1}: the first frequency must be below the second. This range is left out until then.")
     return sorted(out)
 
 
@@ -126,7 +127,7 @@ def render_psd_analysis(datasets: dict, info: dict):
         with timed("PSD"):
             psd = _psd_of(df, col)
     except DataError as e:
-        st.error(f"No spectrum: {e}")
+        show_problem("There is no spectrum of this variable", e)
         return
     f, p = psd.frequencies, psd.power
     ok = (f > 0) & np.isfinite(p) & (p > 0)
@@ -170,9 +171,9 @@ def render_psd_analysis(datasets: dict, info: dict):
         if lo < hi:
             ranges = spectral_breaks(ff, pp, max_ranges=int(k), f_lo=lo, f_hi=hi)
             if not ranges:
-                st.error("No spectrum between these frequencies")
+                st.error("The spectrum has too few points between these frequencies. Lower Fit from or raise Fit to.")
         else:
-            st.error("Fit from must be below Fit to")
+            st.error("No ranges are fitted: Fit from must be below Fit to. Change one of them.")
     elif mode == "Manual":
         ranges = _manual_ranges(row, ff, pp, lo0, hi0, name)
     elif mode == "Find a Slope":
@@ -188,7 +189,7 @@ def render_psd_analysis(datasets: dict, info: dict):
             a, b, _ = find_target_alpha_range(ff[inside], pp[inside], alpha_t, within)
             ranges = [(float(a), float(b))]
         except DataError as e:
-            st.info(str(e)[:1].upper() + str(e)[1:])
+            show_problem("This slope was not found", e, st.info)
     with options_button(row):
         mark = st.checkbox("Plasma Scales and Noise", value=True, key=widget_key("pp_mark"),
                            help="Frequencies of the plasma scales and the noise level of the instrument")
@@ -199,7 +200,7 @@ def render_psd_analysis(datasets: dict, info: dict):
         try:
             a, err, amp = fit_range(ff, pp, lo, hi)
         except DataError as e:
-            st.warning(f"Not fitted, {lo:.3g} to {hi:.3g} Hz: {e}")
+            show_problem(f"Not fitted: {lo:.3g} to {hi:.3g} Hz", e, st.warning)
             continue
         fits.append(dict(lo=lo, hi=hi, alpha=a, err=err, amp=amp))
     for i, fit in enumerate(fits):

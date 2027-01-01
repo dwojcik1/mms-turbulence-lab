@@ -15,14 +15,14 @@ def _day_events(day: str):
     from datetime import datetime, timedelta
     from downloader import sdc_events
     d0 = datetime.strptime(day, "%Y-%m-%d")
-    ev = or_none(sdc_events, d0 - timedelta(days=1), d0 + timedelta(days=1))
-    return None if ev is None else ev[(ev['end'] >= d0) & (ev['start'] < d0 + timedelta(days=1))].reset_index(drop=True)
+    ev = sdc_events(d0 - timedelta(days=1), d0 + timedelta(days=1))
+    return ev[(ev['end'] >= d0) & (ev['start'] < d0 + timedelta(days=1))].reset_index(drop=True)
 
 
 @st.cache_data(show_spinner=False, ttl=1800)
 def _day_files(spec: dict, day: str):
     from downloader import sdc_day_files
-    return or_none(sdc_day_files, spec, day)
+    return sdc_day_files(spec, day)
 
 
 def _pick_burst_interval():
@@ -53,7 +53,7 @@ def render_availability(start, end, probe: str, inst_key: str, rate: str, dataty
     the burst intervals with their SITL comments, and the survey modes."""
     import pandas as pd
     import plotly.graph_objects as go
-    from downloader import burst_intervals
+    from downloader import burst_intervals, sdc_is_down
     from plots import FONT, PLOTLY_CONFIG
     inst = INSTRUMENTS[inst_key]
     day = start.strftime("%Y-%m-%d")
@@ -64,7 +64,7 @@ def render_availability(start, end, probe: str, inst_key: str, rate: str, dataty
     if not box.open:
         return            # nothing is asked from the SDC
     with box:
-        ev = _day_events(day)
+        ev = or_none(_day_events, day)
         bursts = burst_intervals(ev) if ev is not None and not ev.empty else pd.DataFrame(
             columns=['start', 'end', 'segments', 'comment'])
         sc = f"mms{probe}"
@@ -72,7 +72,8 @@ def render_availability(start, end, probe: str, inst_key: str, rate: str, dataty
         for r in inst.rates:
             dts = inst.rates[r]
             d = datatype if datatype in dts else dts[0]
-            files = _day_files(dict(probe=probe, instrument=inst.sdc_id or inst.key, rate=r, level=inst.level, descriptor=d), day)
+            spec = dict(probe=probe, instrument=inst.sdc_id or inst.key, rate=r, level=inst.level, descriptor=d)
+            files = or_none(_day_files, spec, day)
             if not files:
                 continue
             starts = pd.to_datetime([f[0] for f in files])
@@ -97,7 +98,9 @@ def render_availability(start, end, probe: str, inst_key: str, rate: str, dataty
             lanes.append(("FPI slow", ev[(ev['type'] == 'mode_change') & (ev['sc'] == sc)], '#9a9a9a'))
         lanes = [l for l in lanes if not l[1].empty]
         if not lanes:
-            st.caption(f"No {inst.short} files or events found for {craft(probe)} on this day.")
+            st.caption("The MMS Science Data Center does not answer, so it is not known what data exist on this day. Try "
+                       "again in a few minutes." if sdc_is_down() else
+                       f"There are no {inst.short} files of {craft(probe)} on this day. Choose another day or instrument.")
             return
         fig = go.Figure()
         for name, rows, color in lanes:
@@ -127,7 +130,7 @@ def render_availability(start, end, probe: str, inst_key: str, rate: str, dataty
             return
         if bursts.empty:
             st.caption("No burst data were selected on this day." if ev is not None else
-                       "The list of burst intervals could not be read from the SDC just now.")
+                       "The list of burst intervals could not be read from the SDC just now. Try again in a few minutes.")
             return
         table = pd.DataFrame({
             'Start': bursts['start'].dt.strftime('%H:%M:%S'),
