@@ -40,7 +40,7 @@ streamlit run main.py
 
 Python 3.14 needs numpy 2.3 or newer, which `requirements.txt` pins.
 
-The pages are in `main.py`, the analysis in `physics.py`, the figures in `plots.py` and `figure_settings.py`, and the data access in `downloader.py`, with the list of instruments and products in `catalog.py`. Streamlit Cloud starts the app through `mms_data_slicer.py`.
+The app starts in `main.py`. `views/` has one file per page, `ui/` the controls and forms the pages share, and `session/` the loaded data and the plasma parameters. The analysis is in `physics.py`, the figures in `plots.py` and `figure_settings.py`, and the data access in `downloader.py`, with the list of instruments and products in `catalog.py`. Streamlit Cloud starts the app through `mms_data_slicer.py`.
 
 ## Citation
 

@@ -8,6 +8,7 @@ uploaded CDF files, and the availability of data. Datasets and files are cached 
 import hashlib
 import io
 import json
+import logging
 import os
 import pickle
 import re
@@ -17,16 +18,20 @@ import time
 import warnings
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from xml.etree.ElementTree import ParseError
 
 import numpy as np
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+from errors import LOAD_ERRORS, DataError
 
 CACHE_DIR = Path(os.environ.get('MMS_CACHE_DIR', '.cache/mms_data'))
 CACHE_MAX_AGE_DAYS = int(os.environ.get('MMS_CACHE_MAX_AGE_DAYS', '30'))
@@ -37,6 +42,8 @@ MAX_DOWNLOADS = int(os.environ.get('MMS_MAX_DOWNLOAD_WORKERS', '4'))      # at o
 SDC_API = "https://lasp.colorado.edu/mms/sdc/public/files/api/v1"
 HTTP_TIMEOUT = (10, 120)  # (connect, read) seconds
 _FMT = '%Y-%m-%d %H:%M:%S'
+
+log = logging.getLogger(__name__)
 
 _thread_local = threading.local()
 _downloads = threading.BoundedSemaphore(MAX_DOWNLOADS)
@@ -92,12 +99,17 @@ def _is_cached(path: Path) -> bool:
 
 def _from_cache(path: Path):
     """The cached dataset, or None."""
-    if not _is_cached(path):
-        return None
+    return _unpickled(path) if _is_cached(path) else None
+
+
+def _unpickled(path: Path):
+    """The content of a cache file, or None when it is damaged. It is deleted then, and the data are loaded again."""
     try:
         with open(path, 'rb') as f:
             return pickle.load(f)
-    except Exception:
+    except Exception:      # a damaged pickle can raise any error, see the documentation of pickle
+        log.warning("Damaged cache file deleted: %s", path, exc_info=True)
+        path.unlink(missing_ok=True)
         return None
 
 
@@ -110,7 +122,7 @@ def _to_cache(path: Path, data):
         os.replace(tmp, path)
         _trim(CACHE_DIR, '*.pkl', CACHE_MAX_SIZE_MB)
     except OSError as e:
-        warnings.warn(f"Failed to save to cache: {e}")
+        log.warning("Not saved to the cache: %s", e)
 
 
 def _trim(folder: Path, pattern: str, limit_mb: int):
@@ -156,14 +168,24 @@ def _epoch_to_datetime64(epoch) -> np.ndarray:
     return np.array(cdflib.cdfepoch.encode(epoch), dtype='datetime64[ns]')
 
 
+@contextmanager
+def _reading(path):
+    """Report a CDF that cannot be read as a DataError, with the cause in the log. cdflib has no error class of its
+    own: where the file is damaged decides whether it raises a KeyError, a UnicodeDecodeError, a zlib.error, ..."""
+    try:
+        yield
+    except DataError:
+        raise
+    except Exception as e:
+        log.exception("Cannot read %s", path)
+        raise DataError(f"a CDF file could not be read ({type(e).__name__})") from e
+
+
 def _find_epoch_var(cdf, zvars: List[str], data_var: str) -> Optional[str]:
     """Return the epoch variable of data_var, from its DEPEND_0 attribute if present."""
-    try:
-        dep = cdf.varattsget(data_var).get('DEPEND_0')
-        if isinstance(dep, str) and dep in zvars:
-            return dep
-    except Exception:
-        pass
+    dep = cdf.varattsget(data_var).get('DEPEND_0')
+    if isinstance(dep, str) and dep in zvars:
+        return dep
     for name in ('Epoch', 'epoch'):
         if name in zvars:
             return name
@@ -188,7 +210,7 @@ def _window(times: np.ndarray, start: datetime, end: datetime):
 def _extract_cdf(path, variables: List[str], start: datetime, end: datetime):
     """(times, values) of variables on one time axis, side by side, cut to [start, end]; None when there are none."""
     import cdflib
-    try:
+    with _reading(path):
         cdf = cdflib.CDF(str(path))
         zvars = list(cdf.cdf_info().zVariables)
         if not set(variables) <= set(zvars):       # exact names: a loose match could load the wrong variable
@@ -212,9 +234,6 @@ def _extract_cdf(path, variables: List[str], start: datetime, end: datetime):
         ok = (times >= np.datetime64(start)) & (times <= np.datetime64(end))
         data = blocks[0] if len(blocks) == 1 else np.hstack(blocks)
         return (times, data) if ok.all() else (times[ok], data[ok])
-    except Exception as e:
-        warnings.warn(f"Failed to read {path}: {e}")
-        return None
 
 
 def _join(chunks: List[Tuple[np.ndarray, np.ndarray]]) -> Tuple[np.ndarray, np.ndarray]:
@@ -254,16 +273,20 @@ def _load_via_cdaweb(dataset: str, variables, start, end):
         """Called before the client sleeps on "too many requests"; 1 gives up, so that the SDC is tried instead."""
         wait = re.search(r'Waiting (\d+)', message)
         return int(bool(wait) and int(wait[1]) > 15)
-    with _cdaweb_requests:
-        status, result = CdasWs(timeout=HTTP_TIMEOUT).get_data_file(dataset, variables, start, end, progressCallback=busy)
+    try:
+        with _cdaweb_requests:
+            status, result = CdasWs(timeout=HTTP_TIMEOUT).get_data_file(dataset, variables, start, end,
+                                                                        progressCallback=busy)
+    except ParseError as e:
+        raise DataError("the answer could not be read, try again in a minute") from e
     if status == 204:
-        raise ValueError("too busy, try again in a minute")
+        raise DataError("too busy, try again in a minute")
     files = [d['Name'] for d in (result or {}).get('FileDescription', []) if d.get('Name')]
     if not files:
-        raise ValueError(f"no {dataset} files for this range (HTTP {status})")
+        raise DataError(f"no {dataset} files for this range (HTTP {status})")
     chunks = [c for c in in_parallel(partial(_cdaweb_file, variables, start, end), files) if c]
     if not chunks:
-        raise ValueError(f"{dataset} files hold no data in this range")
+        raise DataError(f"{dataset} files hold no data in this range")
     return _join(chunks)
 
 
@@ -342,16 +365,20 @@ def _sdc_chunks(spec: dict, start: datetime, end: datetime, read) -> list:
     """What read(path) returns for every file of the interval. Downloads run in parallel, files are read in turn."""
     files = sdc_files(spec, start, end)
     if not files:
-        raise ValueError("no files in this interval")
+        raise DataError("no files in this interval")
     paths, chunks = in_parallel(_sdc_fetch, files), []
     for path in paths:
-        with _parsing:
-            chunk = read(path)
+        try:
+            with _parsing:
+                chunk = read(path)
+        except DataError:
+            path.unlink(missing_ok=True)       # damaged: download it again next time
+            raise
         if chunk:
             chunks.append(chunk)
     _trim(SDC_FILE_DIR, '*.cdf', SDC_FILE_CACHE_MB)
     if not chunks:
-        raise ValueError("no samples in this interval")
+        raise DataError("no samples in this interval")
     return chunks
 
 
@@ -387,7 +414,7 @@ def export_sdc_files(specs: List[dict], trange: List[str]) -> Tuple[str, bytes]:
     start, end = (datetime.strptime(t, _FMT) for t in trange)
     files = {f[0]: f for spec in specs for f in sdc_files(spec, start, end)}
     if not files:
-        raise ValueError("no SDC files for this interval")
+        raise DataError("no SDC files for this interval")
     paths = in_parallel(_sdc_fetch, files.values())
     if len(paths) == 1:
         return paths[0].name, paths[0].read_bytes()
@@ -419,14 +446,14 @@ def _load_variables(dataset: Optional[str], spec: dict, variables: List[str], st
             continue
         try:
             return (*load(), name)
-        except Exception as e:
+        except LOAD_ERRORS as e:
             reason = str(e)
             if isinstance(e, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
                 reason = "could not be reached"
                 if name == 'CDAWeb':
                     _cdaweb_down_until = time.monotonic() + _CDAWEB_RETRY_AFTER
             errors.append(f"{name}: {reason}")
-    raise ValueError("; ".join(errors))
+    raise DataError("; ".join(errors))
 
 
 def _fgm_cache(trange, probe: str, rate: str, coord: str) -> Path:
@@ -451,8 +478,8 @@ def _to_lmn(gsm: pd.DataFrame) -> pd.DataFrame:
     v = gsm[['Bx', 'By', 'Bz']].to_numpy()
     try:
         _, axes = np.linalg.eigh(np.cov(v[np.all(np.isfinite(v), axis=1)], rowvar=False))      # rising variance
-    except Exception as e:
-        raise ValueError(f"minimum variance analysis for LMN failed: {e}") from e
+    except np.linalg.LinAlgError as e:
+        raise DataError(f"minimum variance analysis for LMN failed: {e}") from e
     n, m, l_ = axes.T
     if np.dot(np.cross(l_, m), n) < 0:
         n = -n
@@ -468,8 +495,8 @@ def _download_fgm(trange: List[str], probe: str, rate: str, coord: str) -> pd.Da
     spec = dict(probe=probe, instrument='fgm', rate=rate, level='l2')
     try:
         times, values, source = _load_variables(f"MMS{probe}_FGM_{rate.upper()}_L2", spec, [var], start, end)
-    except ValueError as e:
-        raise ValueError(f"No FGM data for MMS {probe} ({rate}) in {trange[0]} to {trange[1]}. {e}") from e
+    except DataError as e:
+        raise DataError(f"No FGM data for MMS {probe} ({rate}) in {trange[0]} to {trange[1]}. {e}") from e
     df = pd.DataFrame(values, index=pd.DatetimeIndex(times, name='time'), columns=['Bx', 'By', 'Bz', 'Bt'][:values.shape[1]])
     if 'Bt' not in df:
         df['Bt'] = np.sqrt((df ** 2).sum(axis=1, skipna=False))
@@ -527,7 +554,7 @@ def _extract_spectrogram(path, spec: dict, start: datetime, end: datetime):
     Returns (times, values[time, energy], energies), or None when there are none in [start, end].
     """
     import cdflib
-    try:
+    with _reading(path):
         cdf = cdflib.CDF(str(path))
         zvars = list(cdf.cdf_info().zVariables)
         # A species that the file does not hold is written as a variable without energies
@@ -567,16 +594,13 @@ def _extract_spectrogram(path, spec: dict, start: datetime, end: datetime):
         if spec.get('drop_first'):
             values, energies = values[:, 1:], energies[1:]
         return times[inside], values, energies
-    except Exception as e:
-        warnings.warn(f"Failed to read {path}: {e}")
-        return None
 
 
 def _load_spectrogram(sdc: dict, spec: dict, start: datetime, end: datetime):
     try:
         chunks = _sdc_chunks(sdc, start, end, lambda path: _extract_spectrogram(path, spec, start, end))
-    except ValueError as e:
-        raise ValueError(f"MMS SDC: {e}") from e
+    except DataError as e:
+        raise DataError(f"MMS SDC: {e}") from e
     width = min(values.shape[1] for _, values, _ in chunks)
     times, values = _join([(t, v[:, :width]) for t, v, _ in chunks])
     return times, values, chunks[0][2][:width]
@@ -636,13 +660,13 @@ def load_products(products, trange: List[str], errors: Optional[list] = None) ->
     def load(product):
         try:
             return load_product(product, trange)
-        except Exception as e:
+        except LOAD_ERRORS as e:
             return f"{product.key}: {e}"
     loaded, errors = in_parallel(load, products), [] if errors is None else errors
     errors += [x for x in loaded if isinstance(x, str)]
     out = {p.key: x for p, x in zip(products, loaded) if not isinstance(x, str)}
     if not out:
-        raise ValueError("; ".join(errors))
+        raise DataError("; ".join(errors))
     return out
 
 
@@ -670,20 +694,22 @@ def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
     try:
         with os.fdopen(fd, 'wb') as tmp:
             tmp.write(raw)
-        cdf = cdflib.CDF(path)
-        info = cdf.cdf_info()
+        with _reading("the uploaded file"):
+            cdf = cdflib.CDF(path)
+            info = cdf.cdf_info()
         names = list(info.zVariables) + list(info.rVariables)
         times, out = {}, {}
         for v in names:
-            tvar = _find_epoch_var(cdf, names, v)
-            if tvar is None or tvar == v:
-                continue
             try:
-                if tvar not in times:
-                    times[tvar] = _cdf_times(cdf, tvar)
-                arr = np.asarray(cdf.varget(v))
-                atts = cdf.varattsget(v)
-            except Exception:
+                with _reading(f"{v} of the uploaded file"):
+                    tvar = _find_epoch_var(cdf, names, v)
+                    if tvar is None or tvar == v:
+                        continue
+                    if tvar not in times:
+                        times[tvar] = _cdf_times(cdf, tvar)
+                    arr = np.asarray(cdf.varget(v))
+                    atts = cdf.varattsget(v)
+            except DataError:       # a variable without records or a damaged one: the others can still be used
                 continue
             t = times[tvar]
             if arr.dtype.kind not in 'fiu' or arr.ndim not in (1, 2) or len(arr) != len(t) or len(t) < 3 \
@@ -721,7 +747,7 @@ def read_cdf(raw: bytes) -> Dict[str, pd.DataFrame]:
             df.attrs.update(kind=kind, label=v, unit=unit, instrument='CDF', rate='', probe='', level='', coord=coord)
             out[v] = df
         if not out:
-            raise ValueError("no time series with one value or a 3-component vector per time")
+            raise DataError("no time series with one value or a 3-component vector per time")
         return out
     finally:
         os.unlink(path)
@@ -779,8 +805,8 @@ OMNI_VARS = {
 OMNI_DIR = CACHE_DIR / 'omni'
 
 
-def _omni_day(day: datetime) -> pd.DataFrame:
-    """One UTC day of 1-min OMNI from the CDAWeb REST service, fill values as NaN."""
+def _omni_day(day: datetime) -> Optional[pd.DataFrame]:
+    """One UTC day of 1-min OMNI from the CDAWeb REST service, fill values as NaN. None when there are no data."""
     import cdflib
     t0 = day.strftime('%Y%m%dT000000Z')
     t1 = (day + timedelta(days=1)).strftime('%Y%m%dT000000Z')
@@ -791,29 +817,30 @@ def _omni_day(day: datetime) -> pd.DataFrame:
         if r.status_code != 404:
             r.raise_for_status()
     except requests.exceptions.RequestException as e:
-        raise RuntimeError("the solar wind data (OMNI at CDAWeb) could not be reached, try again in a minute") from e
+        raise DataError("the solar wind data (OMNI at CDAWeb) could not be reached, try again in a minute") from e
     if r.status_code == 404:  # CDAWeb answers 404 for a range with no data
-        raise ValueError(f"no OMNI data for {day:%Y-%m-%d}")
+        return None
     files = [f['Name'] for f in r.json().get('FileDescription', []) if f.get('Name')]
     if not files:
-        raise ValueError(f"no OMNI data for {day:%Y-%m-%d}")
+        return None
     fd, tmp_path = tempfile.mkstemp(suffix='.cdf')
     os.close(fd)
     try:
         _save_url(files[0], tmp_path)
-        cdf = cdflib.CDF(tmp_path)
-        zvars = set(cdf.cdf_info().zVariables)
-        times = _epoch_to_datetime64(cdf.varget('Epoch'))
-        cols = {}
-        for var, name in OMNI_VARS.items():
-            if var not in zvars:
-                continue
-            v = np.asarray(cdf.varget(var), dtype=np.float64)
-            fill = cdf.varattsget(var).get('FILLVAL')
-            if fill is not None:
-                v[np.isclose(v, float(np.asarray(fill).ravel()[0]))] = np.nan
-            v[np.abs(v) >= 9.99e4] = np.nan   # fill values are runs of 9s
-            cols[name] = v
+        with _reading(f"OMNI of {day:%Y-%m-%d}"):
+            cdf = cdflib.CDF(tmp_path)
+            zvars = set(cdf.cdf_info().zVariables)
+            times = _epoch_to_datetime64(cdf.varget('Epoch'))
+            cols = {}
+            for var, name in OMNI_VARS.items():
+                if var not in zvars:
+                    continue
+                v = np.asarray(cdf.varget(var), dtype=np.float64)
+                fill = cdf.varattsget(var).get('FILLVAL')
+                if fill is not None:
+                    v[np.isclose(v, float(np.asarray(fill).ravel()[0]))] = np.nan
+                v[np.abs(v) >= 9.99e4] = np.nan   # fill values are runs of 9s
+                cols[name] = v
     finally:
         os.unlink(tmp_path)
     df = pd.DataFrame(cols, index=pd.DatetimeIndex(times, name='time'))
@@ -832,10 +859,10 @@ def _omni_cached(day: datetime) -> Optional[pd.DataFrame]:
     path = OMNI_DIR / f"omni_1min_{day:%Y%m%d}.pkl"
     recent = (datetime.now() - day).days < 60
     if path.exists() and (not recent or time.time() - path.stat().st_mtime < 12 * 3600):
-        return pd.read_pickle(path)
-    try:
-        df = _omni_day(day)
-    except ValueError:
+        if (df := _unpickled(path)) is not None:
+            return df
+    df = _omni_day(day)
+    if df is None:
         return None
     OMNI_DIR.mkdir(parents=True, exist_ok=True)
     df.to_pickle(path)

@@ -130,7 +130,19 @@ SPECIES_LABELS = {
     'proton': 'H⁺ (proton)', 'helium': 'He', 'oxygen': 'O', 'electron': 'Electron',
 }
 
+RATE_WORDS = {'brst': 'burst', 'srvy': 'survey', 'fast': 'fast survey', 'slow': 'slow survey'}
 RATE_LABELS = {'srvy': 'SRVY', 'fast': 'FAST', 'slow': 'SLOW', 'brst': 'BRST'}
+
+
+def craft(probe) -> str:
+    """'1' -> 'MMS 1'."""
+    return f"MMS {probe}" if str(probe or '') in ('1', '2', '3', '4') else ''
+
+
+def crafts(probes) -> str:
+    """'MMS 1 to 4', or the names one by one."""
+    probes = sorted({str(p) for p in probes} - {''})
+    return "MMS 1 to 4" if len(probes) == 4 else ", ".join(craft(p) for p in probes)
 
 
 def coords_for(inst: Instrument, quantity: Optional[str]) -> List[str]:
